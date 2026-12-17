@@ -1,5 +1,12 @@
 # 项目结构与约束
 
+## Demo B 的潮汐
+
+- demo_b/ 从 A 独立派生，使用 StarMossDemoB 数据目录。两版读取同一 shared/，仅 B 读取 demo_b/tide.cfg。AI、地图激活、首次奖励、武器和随机数沿用 A 的普通战斗行为。B 不含 A 专属危险事件。
+- core/tide.gd 封装阶梯式潮汐。create 读取每区四组参数。tick 每次只推进一个有效行动，begin 同步阶段剩余和下行倒计时，finish 累计轮次。forecast 取相同目标标记待淹没区域，danger 按完成数封顶为 4。今后如需其他潮汐类型，可替换该模块的阶段推进函数。
+- core/regions.gd 保管分区与落脚伤害。state.regions[i].tide 保存参数、轮次、阶段、倒计时、当前及目标水位、完成数。各区的 active、steps 与全局 highest、paused_tides 同属快照。由行号和区域水位推导淹没状态，豆子数据始终保留到实际拾取时。
+- run.resolve 在进格时以当时水位判断拾取，处理战斗后只对出发区调用 advance，再由 expose 判断最终格和终点。ui/arena.gd 的脉冲只重绘预警，绘制和帧时间不改变游戏状态。测试入口见 TESTING.md。
+
 ## 纵向对照试验
 
 - game/ 是 v0.2.0 基线。demo_a/ 是单独复制并修改的 Godot 工程，使用独立的 StarMossDemoA 数据目录。程序从工程同级 shared/ 读取固定地图、基础数值、普通敌人和资源放置，方便之后 Demo B 复用。仅 A 读取 demo_a/danger.cfg。当前按源码运行，导出时需要额外处理工程外 shared/ 路径。

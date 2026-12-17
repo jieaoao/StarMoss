@@ -2,6 +2,7 @@
 /work/
 /game/.godot/
 /demo_a/.godot/
+/demo_b/.godot/
 /checks/
 /releases/
 *.log

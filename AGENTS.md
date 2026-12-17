@@ -1,6 +1,6 @@
 # 后续开发协作
 
-- game/ 和 启动游戏.cmd 保留为 v0.2.0 原版。修改 A 前先读 DEMO_A.md，工程在 demo_a/，入口为 启动Demo_A.cmd。shared/ 只放对照方案共用的地图与基准数值。未来 B 用独立目录和启动器，勿将 A 的专属危险规则混入共用文件。
+- game/ 和 启动游戏.cmd 保留为 v0.2.0 原版。修改 A 或 B 前先读对应的 DEMO_A.md 或 DEMO_B.md。工程分别为 demo_a/、demo_b/，入口为 启动Demo_A.cmd、启动Demo_B.cmd。shared/ 只放对照方案共用的地图与基准数值。A 的危险和 B 的潮汐分别由各自工程配置。共用配置变动后回测两个工程以及 tests/compare_routes.gd。
 
 - 与制作人使用简体中文，以玩家能理解的方式说明玩法变化、试玩步骤、风险和临时设定。先读 README、GAME_DESIGN、TODO、TESTING、ARCHITECTURE 和近期 CHANGELOG。最新制作人指示优先。
 - 保护 outputs/ 和 work/ 内已有策划档案。不要把原始文档、工具缓存、截图或构建包混入源码提交。不要覆盖用户改动。每个稳定阶段保留可还原版本。
