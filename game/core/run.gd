@@ -5,6 +5,7 @@ const History = preload("res://core/history.gd")
 const Damage = preload("res://core/damage.gd")
 const Pursuit = preload("res://core/pursuit.gd")
 const Forward = preload("res://core/forward.gd")
+const Growth = preload("res://core/growth.gd")
 const DIRS = [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]
 const BOUNDS = {
 	"health":[1,99], "power":[1,99], "reach":[1,30], "width":[1,9],
@@ -32,6 +33,7 @@ func reset():
 		var bounds = BOUNDS[key]
 		rules[key] = clampi(int(config.get_value("combat", key, bounds[0])), bounds[0], bounds[1])
 	rules.width |= 1
+	Growth.load_rules(config,rules)
 	var rows = FileAccess.get_file_as_string("res://ruins.txt").replace("\r","").strip_edges().split("\n")
 	start(rows, rules)
 
@@ -40,14 +42,17 @@ func start(rows, rules):
 	events.clear()
 	state = {
 		"rules":rules.duplicate(true), "turn":0, "rng":rules.seed, "map":[],
+		"growth":Growth.create(rules), "beans":{},
 		"foes":[], "kills":0, "next_id":1, "invincible":false, "ended":false,
 		"player":{"id":0, "pos":Vector2i.ZERO, "hp":rules.health, "dir":Vector2i.UP, "cooldown":0},
 		"log":["踏入遗迹，寻找追猎兽。"]
 	}
 	for y in rows.size():
 		var row = rows[y]
-		state.map.append(row.replace("P",".").replace("E","."))
+		state.map.append(row.replace("P",".").replace("E",".").replace("o",".").replace("h","."))
 		for x in row.length():
+			if row[x] in ["o","h"]:
+				state.beans[Vector2i(x,y)] = row[x]
 			if row[x] == "P":
 				state.player.pos = Vector2i(x,y)
 			if row[x] == "E":
@@ -85,9 +90,18 @@ func resolve(dir: Vector2i):
 	if hero.hp > 0 and not foe_at(dest):
 		hero.pos = dest
 		hero.dir = dir
+		Growth.collect(state,events)
 		weapon.on_move(self, dir)
 	Pursuit.advance(self, contacted)
+	Growth.settle(state,events)
 	summarize(contacted != -1)
+
+func claim(index: int) -> bool:
+	if not Growth.apply_choice(state,index):
+		return false
+	history.clear()
+	events.clear()
+	return true
 
 func summarize(bumped):
 	var dealt = 0
@@ -110,6 +124,11 @@ func summarize(bumped):
 		parts.append("受伤 %d" % received)
 	if kills:
 		parts.append("击杀 %d" % kills)
+	for event in events:
+		if event.type == "heal":
+			parts.append("回血 +%d" % event.amount)
+		elif event.type == "xp":
+			parts.append("经验 +%d" % event.amount)
 	if parts.is_empty():
 		parts.append(["向上","向右","向下","向左"][DIRS.find(state.player.dir)] + "移动")
 	state.log.push_front("%03d   %s" % [state.turn, "  ".join(parts)])
@@ -143,6 +162,9 @@ func forecast():
 func debug_edit(key, delta = 0) -> bool:
 	if state.ended or state.player.hp <= 0:
 		return false
+	if key == "xp":
+		Growth.grant(state,state.rules.debug_xp)
+		return true
 	if key == "spawn":
 		var found = false
 		for radius in [3,2,4,1]:
@@ -160,9 +182,10 @@ func debug_edit(key, delta = 0) -> bool:
 		state.invincible = not state.invincible
 	elif key in ["health","power","reach","capacity"]:
 		var bounds = BOUNDS[key]
-		var value = clampi(state.rules[key] + delta, bounds[0], bounds[1])
+		var upper = maxi(state.rules[key],bounds[1])
+		var value = clampi(state.rules[key] + delta, bounds[0], upper)
 		if key == "health":
-			value = clampi(state.player.hp + delta, bounds[0], bounds[1])
+			value = clampi(state.player.hp + delta, bounds[0], upper)
 			if value == state.player.hp:
 				return false
 			state.player.hp = value

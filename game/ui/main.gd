@@ -57,6 +57,12 @@ func _input(event):
 		var code = event.keycode
 		if overlay == "" and code in DIRECTIONS:
 			step(DIRECTIONS[code])
+		elif code == KEY_TAB:
+			command("stats")
+		elif code == KEY_U:
+			command("reward")
+		elif overlay == "reward" and code in [KEY_1,KEY_2,KEY_3]:
+			command("pick"+str(code-KEY_1))
 		elif code == KEY_Z:
 			command("undo")
 		elif code == KEY_R:
@@ -70,10 +76,16 @@ func _input(event):
 		elif code == KEY_ESCAPE:
 			command("cancel")
 		elif code in [KEY_ENTER,KEY_KP_ENTER]:
-			command("end" if overlay == "dead" else "again")
+			command("claim" if overlay=="reward" else ("end" if overlay == "dead" else "again"))
 
 func command(id):
 	if id == "":
+		return
+	if overlay == "" and id not in ["stats","debug","reward","audio","undo","reset","range","intent","cancel"]:
+		return
+	if overlay == "stats" and id not in ["stats","cancel"]:
+		return
+	if overlay == "reward" and id not in ["cancel","reward","pick0","pick1","pick2","claim"]:
 		return
 	if overlay == "dead" and id not in ["undo","end"]:
 		return
@@ -81,9 +93,22 @@ func command(id):
 		return
 	if overlay == "reset" and id not in ["cancel","again"]:
 		return
-	if overlay == "debug" and id in ["undo","reset","again","audio"]:
+	if overlay == "debug" and id in ["undo","reset","again","audio","reward","stats"]:
 		return
 	match id:
+		"stats":
+			overlay = "" if overlay=="stats" else "stats"
+		"reward":
+			if not run.state.growth.pending.is_empty():
+				selected = -1
+				overlay = "" if overlay=="reward" else "reward"
+		"pick0","pick1","pick2":
+			selected = int(id.right(1))
+		"claim":
+			if selected >= 0 and run.claim(selected):
+				overlay = ""
+				selected = -1
+				animate("kill","强化生效 · 回溯历史已清空")
 		"cancel":
 			overlay = ""
 		"debug":
@@ -117,7 +142,7 @@ func command(id):
 			animate("","假设原地不动 · 圆点表示等待" if intents else "")
 		_:
 			if overlay == "debug":
-				var changed = run.debug_edit(id) if id in ["spawn","invincible"] else run.debug_edit(id.left(-1),1 if id.ends_with("+") else -1)
+				var changed = run.debug_edit(id) if id in ["spawn","invincible","xp"] else run.debug_edit(id.left(-1),1 if id.ends_with("+") else -1)
 				animate("","调试已生效" if changed else "已达到限制或没有空位")
 	refresh()
 
@@ -143,7 +168,11 @@ func step(dir):
 					cue = "hit"
 			if e.type == "kill" and cue != "hurt":
 				cue = "kill"
-		animate(cue,"")
+		var message = ""
+		for event in run.events:
+			if event.type == "xp" and event.levels > 0:
+				message = "升至 %d 级 · 按 U 领取强化" % s.growth.level
+		animate(cue,message)
 		if not s.player.hp:
 			overlay = "dead"
 	refresh()
@@ -169,6 +198,13 @@ func _draw():
 		return
 	var s = run.state
 	var hero = s.player
+	for pos in s.beans:
+		var point = cell(pos)
+		if s.beans[pos] == "h":
+			Art.stamp(self,Art.HEART,point-Vector2(10,8),2)
+		else:
+			rect(point.x-4,point.y-4,8,8,GOLD)
+			rect(point.x-3,point.y-3,3,3,"fff5cd")
 	if ranges and hero.cooldown == 0:
 		for pos in run.weapon.cells(run,hero.dir):
 			draw_rect(Rect2(cell(pos)-Vector2(19,19),Vector2(38,38)),Color("64ead438"))

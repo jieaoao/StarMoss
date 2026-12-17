@@ -15,6 +15,9 @@ Godot 4.6.3，GDScript，兼容渲染模式，Windows 本地开发。不依赖�
 - run.state 是局内结果的唯一数据源，包括地图、规则副本、玩家、敌人数组、等待计数、下一个编号、随机数状态、击杀、步数、结束标记、无敌和行动记录。仅放值类型、数组和字典，禁放会共享可变引用的 Node、Resource 或自定义对象。
 - core/history.gd 在有效行动前用 duplicate(true) 深复制，超限移除最早帧，回溯弹出末帧替换整个 state。历史容器本身必须在快照之外。当前地图规模小，先使用完整快照。
 - 角色对象引用不可跨回溯缓存。地图回溯后重新绘制。显示开关、声音、动画和特效事件不进历史。预测在临时副本上执行追击并恢复原状态和事件，不消费真实随机数。
-- 后续升级建议在产生待领奖励时固定选项并写入 state。领取确认或购买成功后统一调用 history.clear()。不在升级、预览或失败交易时清空。
+- core/growth.gd 管理成长。ruins.txt 的 o（普通豆）和 h（生命豆）解析至 state.beans，地形仍视为空地。成功进格触发 collect，生命立即结算。敌人阶段结束后 settle 汇总本行动的 bean 与 kill 事件，统一给经验。预测不调用 settle。
+- state.growth 包含 level、xp、needed、pending、rolls 和 taken。奖励抽取与追击分别使用 growth.rolls.rng 和 state.rng，共用 random.gd 算法。升级时固定三个不同属性的键并加入 pending。UI 的 selected 仅表示临时高亮，确认前不修改局面。
+- run.claim 检查资格、从队首取一份、结算后清空历史。不推进时间，保留其他奖励。未来购买成功后也调用 history.clear()。不在升级、预览或失败交易时清空。
+- balance.cfg 的 [growth] 节配置经验、回血、门槛和强化增量。F2 加经验直接调用 grant，不计步、不清历史，下次回溯至更早的行动前快照时同时撤销调试经验。
 - 静态表来自 balance.cfg，边界在 run.gd 的 BOUNDS，偶数宽度向上修成奇数。ruins.txt 用 # 表示墙、. 表示地、P 表示出生点、E 表示敌人。当前界面和装饰按 21×15 布置，调整尺寸须同步改界面。
 - 导出 Windows 版本时需要安装与引擎匹配的模板，并在导出过滤器明确包含 *.cfg、*.txt。当前按源工程运行。

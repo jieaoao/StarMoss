@@ -19,6 +19,8 @@ var overlay = ""
 var ranges = false
 var intents = false
 var sound = true
+var selected = -1
+const NAMES = {"power":"直线伤害","reach":"攻击距离","ram":"碰撞伤害","health":"生命上限"}
 
 func _init():
 	for font in [regular,bold]:
@@ -80,6 +82,7 @@ func draw_hud():
 	label(235,50,"星苔遗迹",22,GOLD,true)
 	panel(350,26,88,32,"163638","235258")
 	center(394,48,"行动制",16,TEAL,true)
+	button("stats",466,22,149,40,"Tab   角色属性")
 	Art.stamp(self,Art.BEAST,Vector2(665,24),2)
 	label(707,49,"剩余敌人",17,MUTED)
 	label(789,50,"%02d" % s.foes.size(),23,RED,true)
@@ -105,6 +108,10 @@ func draw_hud():
 		rect(0,0,1280,800,"050916c9")
 		if overlay == "debug":
 			draw_debug(s)
+		elif overlay == "stats":
+			draw_attributes(s)
+		elif overlay == "reward":
+			draw_rewards(s)
 		else:
 			draw_dialog(s)
 
@@ -123,14 +130,12 @@ func draw_stats(s):
 	else:
 		rect(966,188,252,18,"344761")
 		rect(966,188,252*s.player.hp/float(s.rules.health),18,RED)
-	rect(966,228,254,1,RIM)
-	Art.stamp(self,Art.BLADE,Vector2(966,256),2)
-	label(999,275,"攻击",17,MUTED)
-	label(1046,276,str(s.rules.power),22,GOLD,true)
-	rect(1089,249,1,34,RIM)
-	Art.stamp(self,Art.BOW,Vector2(1105,259),2)
-	label(1137,275,"射程",17,MUTED)
-	label(1185,276,str(s.rules.reach),22,TEAL,true)
+	var g = s.growth
+	label(966,237,"等级 %d" % g.level,17,GOLD,true)
+	label(1068,237,"经验  %d / %d" % [g.xp,g.needed],16,WHITE)
+	rect(966,248,254,8,"324461")
+	rect(966,248,254.0*g.xp/g.needed,8,GOLD)
+	label(966,288,"直线攻击  %d  ·  射程 %d" % [s.rules.power,s.rules.reach],17,TEAL,true)
 
 func draw_history(s):
 	var n = run.history.frames.size()
@@ -149,11 +154,15 @@ func draw_history(s):
 
 func draw_log(s):
 	panel(946,506,294,213)
-	label(966,543,"行动记录",19,WHITE,true)
-	label(1112,543,"第 %03d 步" % s.turn,17,GOLD,true)
-	rect(966,560,254,1,RIM)
-	for i in s.log.size():
-		label(966,590+i*31,s.log[i],15,WHITE if i==0 else MUTED)
+	var n = s.growth.pending.size()
+	button("reward",966,522,254,44,"U    领取升级奖励  × %d" % n,"green",n==0)
+	label(966,595,"行动记录",17,WHITE,true)
+	label(1112,595,"第 %03d 步" % s.turn,16,GOLD,true)
+	for i in mini(2,s.log.size()):
+		var size_px = 15
+		while size_px > 10 and regular.get_string_size(s.log[i],HORIZONTAL_ALIGNMENT_LEFT,-1,size_px).x > 254:
+			size_px -= 1
+		label(966,622+i*26,s.log[i],size_px,WHITE if i==0 else MUTED)
 	if s.foes.is_empty():
 		label(966,696,"已清场！可回溯或重开。",16,TEAL,true)
 	else:
@@ -186,7 +195,7 @@ func draw_debug(s):
 	panel(374,108,532,584,INK,"455d7c")
 	label(410,164,"战斗调试",26,GOLD,true)
 	button("debug",765,132,110,42,"F2  关闭")
-	label(410,206,"改数值、切换无敌或生成敌人会清空历史。",16,MUTED)
+	label(410,206,"调整属性、无敌或刷怪会清空历史，加经验会保留。",16,MUTED)
 	var keys = ["power","reach","health","capacity"]
 	for i in keys.size():
 		var attr = keys[i]
@@ -199,4 +208,45 @@ func draw_debug(s):
 	button("spawn",650,503,221,48,"生成追猎兽")
 	button("range",410,567,221,48,"Q    显示射程","on" if ranges else "normal")
 	button("intent",650,567,221,48,"E    敌人意图","on" if intents else "normal")
-	center(640,655,"射程按当前朝向显示，意图按原地不动预测。",16,MUTED)
+	button("xp",410,632,221,42,"经验  +%d" % s.rules.debug_xp,"on")
+	label(652,660,"等级 %d   待领 %d 份" % [s.growth.level,s.growth.pending.size()],17,GOLD)
+
+func draw_attributes(s):
+	panel(392,116,496,568,INK,RIM)
+	label(425,170,"巡光者  ·  等级 %d" % s.growth.level,24,GOLD,true)
+	button("stats",749,139,110,41,"Tab  关闭")
+	label(425,213,"当前属性",17,MUTED)
+	label(706,213,"已选强化次数",17,MUTED)
+	var y = 250
+	for key_name in NAMES:
+		label(425,y,NAMES[key_name],18)
+		label(589,y,str(s.rules[key_name]),19,TEAL,true)
+		label(748,y,"× %d" % s.growth.taken[key_name],18)
+		y += 39
+	rect(425,393,430,1,RIM)
+	label(425,429,"攻击宽度  %d 格       额外穿透  %d 个" % [s.rules.width,s.rules.pierce],17)
+	label(425,466,"每移动 %d 格攻击一次     回溯上限  %d 步" % [s.rules.interval,s.rules.capacity],17)
+	label(425,503,"本局击杀  %d 只          待领奖励  %d 份" % [s.kills,s.growth.pending.size()],17)
+	rect(425,527,430,1,RIM)
+	label(425,566,"金色普通豆   +%d 经验       击杀   +%d 经验" % [s.rules.bean_xp,s.rules.kill_xp],17,GOLD)
+	label(425,604,"红心生命豆   +%d 生命，满血时留在原地" % s.rules.heal,17,RED)
+	label(425,643,"升级自动暂存奖励，可随时按 U 查看。",16,MUTED)
+
+func draw_rewards(s):
+	var pending = s.growth.pending
+	panel(284,183,712,434,INK,RIM)
+	label(322,241,"选择一项强化",26,WHITE,true)
+	label(798,239,"待领  %d  份" % pending.size(),18,GOLD,true)
+	label(322,282,"按 1 / 2 / 3 或点击选项，每次领取一份。",17,MUTED)
+	for i in 3:
+		var attr = pending[0][i]
+		var x = 322+i*216
+		var amount = s.rules["bonus_"+attr]
+		button("pick"+str(i),x,308,202,123,"","on" if selected==i else "normal")
+		center(x+101,345,"%d    %s" % [i+1,NAMES[attr]],18,WHITE,true)
+		center(x+101,383,"%d   →   %d" % [s.rules[attr],s.rules[attr]+amount],24,TEAL,true)
+		if attr=="health":
+			center(x+101,413,"同时恢复 %d 点生命" % amount,14,MUTED)
+	center(640,482,"确认后将清空 %d 步回溯历史，上限不变。" % run.history.frames.size(),18,GOLD)
+	button("cancel",322,523,279,52,"Esc    稍后再选")
+	button("claim",625,523,332,52,"回车    确认强化","green",selected<0)
