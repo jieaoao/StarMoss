@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Edges = preload("res://core/edges.gd")
 const Clock = preload("res://core/clock.gd")
 const History = preload("res://core/history.gd")
 const Damage = preload("res://core/damage.gd")
@@ -35,13 +36,13 @@ func reset():
 	rules.width |= 1
 	Growth.load_rules(config,rules)
 	var rows = FileAccess.get_file_as_string("res://ruins.txt").replace("\r","").strip_edges().split("\n")
-	start(rows, rules)
+	start(rows, rules, Edges.load_board(["res://ruins.walls.txt"],21,15))
 
-func start(rows, rules):
+func start(rows, rules, edges = []):
 	history.clear()
 	events.clear()
 	state = {
-		"rules":rules.duplicate(true), "turn":0, "rng":rules.seed, "map":[],
+		"rules":rules.duplicate(true), "turn":0, "rng":rules.seed, "map":[], "edges":edges,
 		"growth":Growth.create(rules), "beans":{},
 		"foes":[], "kills":0, "next_id":1, "invincible":false, "ended":false,
 		"player":{"id":0, "pos":Vector2i.ZERO, "hp":rules.health, "dir":Vector2i.UP, "cooldown":0},
@@ -63,7 +64,10 @@ func spawn(pos):
 	state.next_id += 1
 
 func walkable(p: Vector2i) -> bool:
-	return p.y >= 0 and p.y < state.map.size() and p.x >= 0 and p.x < state.map[p.y].length() and state.map[p.y][p.x] != "#"
+	return p.y >= 0 and p.y < state.map.size() and p.x >= 0 and p.x < state.map[p.y].length()
+
+func can_cross(a: Vector2i,b: Vector2i) -> bool:
+	return walkable(a) and walkable(b) and Edges.open_between(state.edges,a,b)
 
 func foe_at(pos):
 	for foe in state.foes:
@@ -72,7 +76,7 @@ func foe_at(pos):
 	return null
 
 func can_act(dir: Vector2i) -> bool:
-	return not state.ended and state.player.hp > 0 and dir in DIRS and walkable(state.player.pos + dir)
+	return not state.ended and state.player.hp > 0 and dir in DIRS and can_cross(state.player.pos,state.player.pos + dir)
 
 func act(dir: Vector2i) -> bool:
 	return clock.submit(self, dir)

@@ -1,10 +1,10 @@
 # 后续开发协作
 
-- game/ 和 启动游戏.cmd 保留为 v0.2.0 原版。修改 A 或 B 前先读对应的 DEMO_A.md 或 DEMO_B.md。工程分别为 demo_a/、demo_b/，入口为 启动Demo_A.cmd、启动Demo_B.cmd。shared/ 只放对照方案共用的地图与基准数值。A 的危险和 B 的潮汐分别由各自工程配置。共用配置变动后回测两个工程以及 tests/compare_routes.gd。
+- game/ 和 启动游戏.cmd 为基础版 v0.3.0。A、B 从 v0.3.0-a.1、v0.3.0-b.1 分别迭代。旧版留在 Git 标签和 releases/。修改 A 或 B 前先读对应的 DEMO_A.md 或 DEMO_B.md。工程分别为 demo_a/、demo_b/，入口为 启动Demo_A.cmd、启动Demo_B.cmd。shared/ 只放对照方案共用的地图与基准数值。A 的危险和 B 的潮汐分别由各自工程配置。共用配置变动后回测两个工程以及 tests/compare_routes.gd。
 
 - 与制作人使用简体中文，以玩家能理解的方式说明玩法变化、试玩步骤、风险和临时设定。先读 README、GAME_DESIGN、TODO、TESTING、ARCHITECTURE 和近期 CHANGELOG。最新制作人指示优先。
 - 保护 outputs/ 和 work/ 内已有策划档案。不要把原始文档、工具缓存、截图或构建包混入源码提交。不要覆盖用户改动。每个稳定阶段保留可还原版本。
-- Godot 工程在 game/。规则放 core/，显示放 ui/，数值改 balance.cfg，地图改 ruins.txt。不要在动画或帧更新中结算行动。新武器通过角色攻击接口接入。
+- Godot 工程在 game/。规则放 core/，显示放 ui/，数值改 balance.cfg，格子内容改 ruins.txt，墙改 ruins.walls.txt。三版移动、追击、预览与攻击一律通过 run.can_cross 判断相邻格通行，A 的穿墙追猎者例外。修改通用规则需同步三个工程并回测。不要在动画或帧更新中结算行动。新武器通过角色攻击接口接入。
 - 影响结果的数据必须放在 run.state 并可深复制。新增随机行为统一用 core/random.gd。禁止历史嵌套、预览消耗玩法随机数、按帧推进冷却。
 - 每次有效行动只产生一份快照。自动升级、打开或关闭奖励面板不清历史。确认强化、成功购买必须清历史且保留上限。不要暗改已定规则。
 - 非关键未定项可临时处理，记录到 GAME_DESIGN。重大玩法分歧交由制作人决定。不要提前制作超出当前阶段的系统。

@@ -56,9 +56,9 @@ func maps():
 				count += 1
 				if s.beans.get(p)=="G" and y%25<=7:
 					loot += 1
-				if y%25==0 and run.walkable(p+U):
+				if y%25==0 and run.can_cross(p,p+U):
 					exits += 1
-		check(dist.size()==count,"connected %d"%i)
+		check(dist.size()==count and count==525,"connected %d"%i)
 		check(loot==3 and (exits>=2 or i==2),"resources and paths")
 		print("Zone ",i+1," open ",count," exits ",exits," monsters ",s.regions[i].spawns.size())
 
@@ -284,7 +284,41 @@ func route_test():
 		check(run.rewind(),"limited history")
 	check(run.state.turn==95 and run.state.regions[0].steps==95 and not run.rewind(),"truncation")
 
+func edge_tests():
+	run.reset()
+	var s = run.state
+	var count = 0
+	for y in s.map.size():
+		for x in s.map[y].length():
+			var a = Vector2i(x,y)
+			for dir in run.DIRS:
+				var b = a+dir
+				var open = run.can_cross(a,b)
+				check(open==run.can_cross(b,a),"symmetric wall")
+				if not run.walkable(b):
+					check(not open,"perimeter")
+				elif not open:
+					count += 1
+	check(count>0,"internal edges")
+	var pos = s.player.pos
+	check(run.walkable(pos+D) and not run.can_cross(pos,pos+D),"both cells playable")
+	s.foes.clear()
+	run.spawn(pos+D)
+	s.foes[0].wait = 1
+	var before = s.duplicate(true)
+	check(not run.act(D) and before==s and run.history.frames.is_empty(),"blocked bump")
+	check(run.weapon.cells(run,D).is_empty(),"blocked ray")
+	s.rules.width = 3
+	check(not run.weapon.cells(run,R).has(pos+D+R),"blocked side lane")
+	s.rules.width = 1
+	s.player.pos = pos+U
+	check(run.act(D) and s.player.hp==s.rules.health and s.foes[0].hp==s.rules.enemy_health,"no attack or collision through wall")
+	check(run.can_cross(pos+D,s.foes[0].pos),"pursuer detours")
+	check(run.rewind() and not run.can_cross(pos,pos+D),"restore walls")
+	run.reset()
+
 func _init():
+	edge_tests()
 	maps()
 	timeline()
 	crossings()

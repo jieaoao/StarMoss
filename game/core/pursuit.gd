@@ -14,7 +14,7 @@ static func distances(run) -> Dictionary:
 		cursor += 1
 		for dir in run.DIRS:
 			var point = cell + dir
-			if not distance.has(point) and run.walkable(point):
+			if not distance.has(point) and run.can_cross(cell,point):
 				distance[point] = distance[cell] + 1
 				queue.append(point)
 	return distance
@@ -36,6 +36,8 @@ static func advance(run, contacted: int):
 		var options = []
 		for dir in run.DIRS:
 			var dest = foe.pos + dir
+			if not run.can_cross(foe.pos,dest):
+				continue
 			if distance.get(dest, 9999) < distance.get(foe.pos, 9999) and not run.foe_at(dest):
 				options.append(dest)
 		if options.is_empty():

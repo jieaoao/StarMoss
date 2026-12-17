@@ -1,7 +1,8 @@
 config_version=5
 
 [application]
-config/name="Demo A · 星苔遗迹 · 复合危险"
+config/name="Demo A · 星苔遗迹 · 复合危险 · v0.3.0-a.1"
+config/version="0.3.0-a.1"
 run/main_scene="res://main.tscn"
 config/features=PackedStringArray("4.6", "GL Compatibility")
 config/use_custom_user_dir=true

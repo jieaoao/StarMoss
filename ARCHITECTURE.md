@@ -1,5 +1,11 @@
 # 项目结构与约束
 
+## 格边墙 · 三个独立工程
+
+- 每个工程的 core/edges.gd 从 *.walls.txt 读取边，尺寸为 (2×宽+1) × (2×高+1)。横纵交点用 +，中心用 .，横边用 -，竖边用 |，空格为开口。A、B 依次合并 shared/ 下的 zone3、zone2、zone1，接缝校验后只保留一次。state.edges 随快照恢复。
+- walkable 只检查格子在图内。相邻格 a、b 通过 run.can_cross(a,b) 查询公共边，文件坐标为 a+b+Vector2i.ONE。无边数据的微型单元测试地图仅封闭外圈。寻路扩展与实际移动都要查边，防止绕行距离较短的敌人直接穿墙。
+- forward.cells 同时供攻击和 Q 使用，宽攻击先判断侧向通路。arena 在地面和危险色层之上绘制墙线，跨区箭头只标实际缺口。A 的追猎者独立判断追击方向，不走普通寻路。
+
 ## Demo B 的潮汐
 
 - demo_b/ 从 A 独立派生，使用 StarMossDemoB 数据目录。两版读取同一 shared/，仅 B 读取 demo_b/tide.cfg。AI、地图激活、首次奖励、武器和随机数沿用 A 的普通战斗行为。B 不含 A 专属危险事件。
@@ -9,7 +15,7 @@
 
 ## 纵向对照试验
 
-- game/ 是 v0.2.0 基线。demo_a/ 是单独复制并修改的 Godot 工程，使用独立的 StarMossDemoA 数据目录。程序从工程同级 shared/ 读取固定地图、基础数值、普通敌人和资源放置，方便之后 Demo B 复用。仅 A 读取 demo_a/danger.cfg。当前按源码运行，导出时需要额外处理工程外 shared/ 路径。
+- game/ 是 v0.3.0 基础版。demo_a/ 是单独复制并修改的 Godot 工程，使用独立的 StarMossDemoA 数据目录。程序从工程同级 shared/ 读取固定地图、基础数值、普通敌人和资源放置，A、B 共同使用。仅 A 读取 demo_a/danger.cfg。当前按源码运行，导出时需要额外处理工程外 shared/ 路径。
 - demo_a/core/regions.gd 由上至下读取 zone3、zone2、zone1。内部区域编号为 0～2，按高度反向映射。state.regions 保存激活标记、普通敌人出生点与初始数值、累计步数、当地危险、雾高和进度、开关、追猎者状态。怪物记录自身区域、碰撞伤害、初始生命、行动间隔、类型和剩余等待。历史深复制包含这些数据以及 current、highest、won、goal 和奖励随机状态。
 - run.resolve 先记出发区，碰撞后成功入格时激活目标区、发首次奖励、吃豆并攻击。同区行动再执行敌人阶段。Regions.advance 只推进出发区，Regions.expose 按最终位置扣血和判定终点。最后结算经验。新增配置键按 fog_ 和 hunter_ 区分，不能覆盖普通攻击 interval。伤害保留小数，A 的毒雾以 0.5 点为单位向上取整。
 - ui/main.gd 的 refresh 从玩家行号推导 13 行窗口，限制在 0～62。arena.gd 绘制相同窗口的地图与雾，HUD 独立。回溯不缓存区域对象，按恢复后的 state 重画。
@@ -33,5 +39,5 @@ Godot 4.6.3，GDScript，兼容渲染模式，Windows 本地开发。不依赖�
 - state.growth 包含 level、xp、needed、pending、rolls 和 taken。奖励抽取与追击分别使用 growth.rolls.rng 和 state.rng，共用 random.gd 算法。升级时固定三个不同属性的键并加入 pending。UI 的 selected 仅表示临时高亮，确认前不修改局面。
 - run.claim 检查资格、从队首取一份、结算后清空历史。不推进时间，保留其他奖励。未来购买成功后也调用 history.clear()。不在升级、预览或失败交易时清空。
 - balance.cfg 的 [growth] 节配置经验、回血、门槛和强化增量。F2 加经验直接调用 grant，不计步、不清历史，下次回溯至更早的行动前快照时同时撤销调试经验。
-- 静态表来自 balance.cfg，边界在 run.gd 的 BOUNDS，偶数宽度向上修成奇数。ruins.txt 用 # 表示墙、. 表示地、P 表示出生点、E 表示敌人。当前界面和装饰按 21×15 布置，调整尺寸须同步改界面。
+- 静态表来自 balance.cfg，边界在 run.gd 的 BOUNDS，偶数宽度向上修成奇数。ruins.txt 用 . 表示地、P 表示出生点、E 表示敌人。当前界面和装饰按 21×15 布置，调整尺寸须同步改界面。
 - 导出 Windows 版本时需要安装与引擎匹配的模板，并在导出过滤器明确包含 *.cfg、*.txt。当前按源工程运行。

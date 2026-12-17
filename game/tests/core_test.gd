@@ -21,22 +21,57 @@ func setup(row, changes = {}):
 	rules.merge(changes,true)
 	run.start([row],rules)
 
+func edge_tests():
+	run.reset()
+	var s = run.state
+	var count = 0
+	for y in s.map.size():
+		for x in s.map[y].length():
+			var a = Vector2i(x,y)
+			for dir in run.DIRS:
+				var b = a+dir
+				var open = run.can_cross(a,b)
+				check(open==run.can_cross(b,a),"symmetric wall")
+				if not run.walkable(b):
+					check(not open,"perimeter")
+				elif not open:
+					count += 1
+	check(count>0,"internal edges")
+	var pos = s.player.pos
+	check(run.walkable(pos+D) and not run.can_cross(pos,pos+D),"both cells playable")
+	s.foes.clear()
+	run.spawn(pos+D)
+	s.foes[0].wait = 1
+	var before = s.duplicate(true)
+	check(not run.act(D) and before==s and run.history.frames.is_empty(),"blocked bump")
+	check(run.weapon.cells(run,D).is_empty(),"blocked ray")
+	s.rules.width = 3
+	check(not run.weapon.cells(run,R).has(pos+D+R),"blocked side lane")
+	s.rules.width = 1
+	s.player.pos = pos+U
+	check(run.act(D) and s.player.hp==s.rules.health and s.foes[0].hp==s.rules.enemy_health,"no attack or collision through wall")
+	check(run.can_cross(pos+D,s.foes[0].pos),"pursuer detours")
+	check(run.rewind() and not run.can_cross(pos,pos+D),"restore walls")
+	run.reset()
+
 func _init():
+	edge_tests()
 	check(run.state.foes.size() == 6 and run.state.player.pos == Vector2i(10,12),"map")
 	var distances = run.Pursuit.distances(run)
 	var count = 0
 	for row in run.state.map:
 		count += row.count(".")
-	check(count == distances.size(),"floor connected")
+	check(count == 315 and count == distances.size(),"floor connected")
 	var original = run.state.duplicate(true)
 	check(not run.act(D) and not run.act(Vector2i.ONE) and run.history.frames.size() == 0 and run.state == original,"invalid")
 	check(run.act(U) and run.state.foes[3].hp == 1 and run.state.foes[3].wait == 1,"range 4")
 	check(run.act(U) and run.state.kills == 1,"attack before pursuit")
 	check(run.rewind() and run.rewind() and run.state == original,"global restore")
-	setup("#P....E.E#", {"period":20})
+	setup("P....E.E", {"period":20})
 	run.act(R)
 	check(run.state.foes[0].hp == 1 and run.state.foes[1].hp == 2,"reach")
-	setup("P.#E")
+	setup("P.E")
+	run.state.edges = ["+-+-+-+","|. .|.|","+-+-+-+"]
 	run.act(R)
 	check(run.state.foes[0].hp == 2,"wall")
 	setup("PE.E",{"period":1})
@@ -88,7 +123,7 @@ func _init():
 	check(run.debug_edit("invincible") and not run.rewind(),"debug barrier")
 	# Two reproducible playthroughs on the shipped map, no cheats.
 	run.reset()
-	for i in 29:
+	for i in 31:
 		run.act(U if i%2==0 else D)
 	check(run.state.kills==6 and run.state.player.hp==2 and run.state.foes.is_empty(),"default clear")
 	check(run.rewind() and run.state.foes.size()==1 and run.act(U) and run.state.kills==6,"undo final kill")

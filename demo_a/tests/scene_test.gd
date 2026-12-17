@@ -147,7 +147,7 @@ func test():
 	await capture("won")
 	press(KEY_Z)
 	check(game.overlay=="" and not run.state.won,"undo victory")
-	press(KEY_UP)
+	press([KEY_UP,KEY_RIGHT,KEY_DOWN,KEY_LEFT][run.DIRS.find(route.back())])
 	press(KEY_R)
 	check(run.state.turn==0 and game.arena.first==62,"restart at finish")
 	await create_timer(0.4).timeout

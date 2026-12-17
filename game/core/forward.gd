@@ -9,12 +9,19 @@ func cells(run, dir: Vector2i) -> Array:
 	var half = int(s.rules.width / 2.0)
 	for offset in range(-half, half + 1):
 		var remaining = s.rules.pierce + 1
-		var origin = s.player.pos + side * offset
-		if not run.walkable(origin):
+		var origin = s.player.pos
+		var lateral = side * signi(offset)
+		var blocked = false
+		for i in absi(offset):
+			if not run.can_cross(origin,origin+lateral):
+				blocked = true
+				break
+			origin += lateral
+		if blocked:
 			continue
 		for step in range(1, s.rules.reach + 1):
 			var point = origin + dir * step
-			if not run.walkable(point):
+			if not run.can_cross(point-dir,point):
 				break
 			result.append(point)
 			if run.foe_at(point):

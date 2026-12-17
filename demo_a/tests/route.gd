@@ -13,7 +13,7 @@ static func path(run):
 			break
 		for dir in run.DIRS:
 			var dest = here+dir
-			if run.walkable(dest) and not prev.has(dest):
+			if run.can_cross(here,dest) and not prev.has(dest):
 				prev[dest] = dir
 				queue.append(dest)
 	var cursor = s.goal
@@ -28,7 +28,7 @@ static func path(run):
 
 static func choose(run):
 	var s = run.state
-	var priority = ["health","power","ram","reach"]
+	var priority = ["health","ram","power","reach"]
 	if s.rules.power<3:
 		priority = ["power","health","ram","reach"]
 	for key in priority:
