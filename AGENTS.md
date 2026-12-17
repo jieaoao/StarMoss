@@ -1,5 +1,7 @@
 # 后续开发协作
 
+- game/ 和 启动游戏.cmd 保留为 v0.2.0 原版。修改 A 前先读 DEMO_A.md，工程在 demo_a/，入口为 启动Demo_A.cmd。shared/ 只放对照方案共用的地图与基准数值。未来 B 用独立目录和启动器，勿将 A 的专属危险规则混入共用文件。
+
 - 与制作人使用简体中文，以玩家能理解的方式说明玩法变化、试玩步骤、风险和临时设定。先读 README、GAME_DESIGN、TODO、TESTING、ARCHITECTURE 和近期 CHANGELOG。最新制作人指示优先。
 - 保护 outputs/ 和 work/ 内已有策划档案。不要把原始文档、工具缓存、截图或构建包混入源码提交。不要覆盖用户改动。每个稳定阶段保留可还原版本。
 - Godot 工程在 game/。规则放 core/，显示放 ui/，数值改 balance.cfg，地图改 ruins.txt。不要在动画或帧更新中结算行动。新武器通过角色攻击接口接入。

@@ -1,6 +1,7 @@
 /outputs/
 /work/
 /game/.godot/
+/demo_a/.godot/
 /checks/
 /releases/
 *.log
