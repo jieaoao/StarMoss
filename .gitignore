@@ -1,0 +1,6 @@
+/outputs/
+/work/
+/game/.godot/
+/checks/
+/releases/
+*.log
