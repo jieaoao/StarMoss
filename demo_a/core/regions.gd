@@ -31,7 +31,8 @@ static func load_rules(rules):
 	assert(status==OK)
 	rules.scaling_hp = cfg.get_value("global","health")
 	rules.scaling_damage = cfg.get_value("global","damage")
-	for key in ["interval","fast_interval","damage_percent","warning_steps"]:
+	rules.fog_damage_percent = clampf(float(cfg.get_value("fog","damage_percent")),0.0,100.0)
+	for key in ["interval","fast_interval","warning_steps"]:
 		rules["fog_"+key] = maxi(1,int(cfg.get_value("fog",key)))
 	for key in ["health_factor","damage_factor","period"]:
 		rules["hunter_"+key] = maxi(1,int(cfg.get_value("hunter",key)))
@@ -119,7 +120,8 @@ static func expose(run):
 	var s = run.state
 	var region = s.regions[s.current]
 	if region.enabled and s.player.hp>0 and s.player.pos.y >= top(s.current)+HEIGHT-region.fog:
-		var amount = ceili(s.rules.health*s.rules.fog_damage_percent/100.0)
+		# Round up in half-heart units so low-health builds also get the reduction.
+		var amount = ceilf(s.rules.health*s.rules.fog_damage_percent/100.0*2.0)/2.0
 		Damage.hit(s,s.player,amount,run.events)
 		run.events.append({"type":"poison"})
 	s.won = s.player.hp>0 and s.player.pos==s.goal

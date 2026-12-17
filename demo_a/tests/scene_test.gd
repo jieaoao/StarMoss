@@ -86,13 +86,15 @@ func test():
 	press(KEY_ESCAPE)
 	press(KEY_UP)
 	check(game.hint.contains("追猎者") and run.state.regions[0].hunter=="alive","spawn alert")
+	check(run.state.player.hp==5.5,"half-point fog hit")
 	await capture("alert")
 	press(KEY_Z)
 	check(run.state.regions[0].hunter=="none","undo hunter")
 	press(KEY_F2)
 	await process_frame
 	await process_frame
-	click(522,390)
+	for i in 5:
+		click(361,390)
 	press(KEY_ESCAPE)
 	for i in 9:
 		if game.overlay=="dead":

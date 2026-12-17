@@ -134,10 +134,16 @@ func crossings():
 	s = replay(D)
 	check(s.player.hp==6,"leave toxic tile")
 	s = replay(U)
-	check(s.player.hp==5,"return to toxic tile")
+	check(s.player.hp==5.5,"return to toxic tile")
 
 func hazards():
 	var s = bare()
+	run.debug_edit("height",2)
+	for i in 12:
+		s = replay(R if i%2==0 else L)
+		check(s.player.hp==6.0-(i+1)*0.5,"half point per step")
+	check(run.rewind() and run.state.player.hp==0.5,"undo final half point")
+	s = bare()
 	run.debug_edit("steps",99)
 	var before = s.duplicate(true)
 	check(not run.act(D) and s==before and run.history.frames.is_empty(),"blocked action")
@@ -147,9 +153,9 @@ func hazards():
 	check(s.regions[0].fog==1 and s.player.hp==21,"first row")
 	for i in 5:
 		s = replay(L if i%2==0 else R)
-	check(s.player.hp==19 and s.regions[0].fog==2,"ceil damage")
+	check(s.player.hp==20 and s.regions[0].fog==2,"round up to half point")
 	s = replay(U)
-	check(s.player.hp==19,"exit")
+	check(s.player.hp==20,"exit")
 	s.player.hp = 1
 	s = replay(D)
 	check(s.player.hp==0 and not run.act(U) and run.rewind() and run.state.player.hp==1,"poison death and recovery")
