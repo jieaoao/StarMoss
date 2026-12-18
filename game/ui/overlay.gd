@@ -38,7 +38,7 @@ static func refresh(ui):
 						reach[p] = true
 					if v.get("visible") and Nav.visible(run,f,p):
 						seen[p] = true
-					if v.get("leash") and s.rules.limited and Nav.within_home(s,f,p):
+					if v.get("leash") and not f.wild and s.rules.limited and Nav.within_home(s,f,p):
 						for d in run.DIRS:
 							if not Nav.within_home(s,f,p+d):
 								boundary[[p,d]] = true
@@ -48,12 +48,17 @@ static func refresh(ui):
 			for p in run.weapon.cells(run,d):
 				player[p] = run.foe_at(p)!=null
 	var tint = "60edd368" if run.can_fire() else "92a7c43a"
-	ui.markings = [[home,"358fff52"],[reach,"f9cf423a"],[seen,"82ef9e63"],[attacks,"ff8a317a"],[player,tint],[warnings,"ff224dbb"],routes,boundary]
+	ui.markings = [[home,"358fff52"],[reach,"f9cf423a"],[seen,"82ef9e63"],[attacks,"ff8a317a"],[player,tint],[warnings,"ff224dbb"],routes,boundary,run.Spawn.candidates(run) if v.get("spots") else []]
 
 static func draw(ui):
 	var data = ui.markings
 	if data.is_empty():
 		return
+	for p in data[8]:
+		ui.draw_circle(ui.cell(p)+Vector2(-8,8),3,Color("5fdbff"))
+	if ui.lab.layers.get("line"):
+		var y = ui.ORIGIN.y+ui.run.state.hunt.highest*30
+		ui.draw_dashed_line(Vector2(ui.ORIGIN.x,y),Vector2(ui.ORIGIN.x+900,y),Color(ui.VIOLET),3,8)
 	for i in 6:
 		for p in data[i][0]:
 			var box = Rect2(ui.cell(p)-Vector2(13,13),Vector2(26,26))

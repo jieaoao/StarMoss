@@ -47,13 +47,13 @@ func tap(id):
 func test():
 	game = Main.new()
 	root.add_child(game)
-	await capture("v043_start")
+	await capture("v050_start")
 	var run = game.run
 	var original = run.state.duplicate(true)
 	press(KEY_S)
 	check(run.state==original and run.history.frames.is_empty(),"wall")
 	press(KEY_DOWN)
-	check(run.state.player.pos==original.player.pos and run.state.player.energy==10 and run.state.turn==1 and run.state.log.has("空挥"),"attack wall")
+	check(run.state.player.pos==original.player.pos and run.state.player.energy==0 and run.state.turn==1 and run.state.log.has("空挥"),"attack wall")
 	press(KEY_DOWN,true)
 	check(run.state.turn==1,"ignore repeat")
 	press(KEY_RIGHT)
@@ -61,11 +61,11 @@ func test():
 	press(KEY_LEFT)
 	press(KEY_Q)
 	press(KEY_UP)
-	await capture("v043_empty")
-	check(empty==run.state and run.history.frames.size()==2 and game.hint.contains("能量不足") and not game.markings[4][0].is_empty(),"empty preview no tick")
+	await capture("v050_empty")
+	check(empty==run.state and run.history.frames.size()==1 and game.hint.contains("能量不足") and not game.markings[4][0].is_empty(),"empty preview no tick")
 	press(KEY_Q)
 	press(KEY_SPACE)
-	check(run.state.turn==3 and run.state.player.energy==0 and run.state.player.pos==original.player.pos,"wait")
+	check(run.state.turn==2 and run.state.player.energy==0 and run.state.player.pos==original.player.pos,"wait")
 	press(KEY_Z)
 	check(run.state==empty,"rewind wait")
 	press(KEY_Z)
@@ -73,20 +73,20 @@ func test():
 	check(run.state==original,"rewind air")
 	for code in [KEY_UP,KEY_RIGHT,KEY_DOWN,KEY_LEFT]:
 		press(code)
-		check(run.state.player.attack_dir==run.DIRS[[KEY_UP,KEY_RIGHT,KEY_DOWN,KEY_LEFT].find(code)] and run.state.player.pos==original.player.pos and run.state.player.energy==10,"arrows stationary")
+		check(run.state.player.attack_dir==run.DIRS[[KEY_UP,KEY_RIGHT,KEY_DOWN,KEY_LEFT].find(code)] and run.state.player.pos==original.player.pos and run.state.player.energy==0,"arrows stationary")
 		press(KEY_Z)
 	press(KEY_W)
-	check(run.state.turn==1 and run.state.player.energy==30 and not run.events.any(func(e): return e.type=="attack"),"keyboard move")
+	check(run.state.turn==1 and run.state.player.energy==14 and not run.events.any(func(e): return e.type=="attack"),"keyboard move")
 	await create_timer(0.32).timeout
 	check(run.state.turn == 1,"paused")
 	press(KEY_E)
 	press(KEY_Q)
-	await capture("v043_preview")
+	await capture("v050_preview")
 	check(game.intents and game.ranges,"previews")
-	click(Vector2(1080,440))
+	click(Vector2(1140,455))
 	check(run.state == original,"click undo")
 	press(KEY_F2)
-	await capture("v043_debug")
+	await capture("v050_debug")
 	press(KEY_D)
 	check(run.state == original,"debug pauses")
 	await tap("power+")
@@ -100,7 +100,7 @@ func test():
 	check(run.state.foes.size()==15 and run.state.gold==10,"clear and grant")
 	await tap("tab1")
 	await tap("charge_time-")
-	await capture("v043_enemy")
+	await capture("v050_enemy")
 	check(run.state.rules.charge_time==3,"enemy setting")
 	await tap("tab4")
 	await tap("empty")
@@ -108,18 +108,18 @@ func test():
 	await tap("infinite_energy")
 	await tap("max_energy+")
 	await tap("fill")
-	check(run.state.player.energy==51 and run.state.rules.infinite_energy,"infinite and fill")
+	check(run.state.player.energy==31 and run.state.rules.infinite_energy,"infinite and fill")
 	await tap("initial_energy+")
 	await tap("move_gain+")
 	await tap("attack_cost+")
-	await capture("v043_energy")
-	game.lab.profile_path = "user://ui_test_043.cfg"
+	await capture("v050_energy")
+	game.lab.profile_path = "user://ui_test_050.cfg"
 	await tap("save")
 	await tap("defaults")
 	check(run.state==original,"restore defaults")
 	await tap("load")
 	check(run.state.rules.power==11 and run.state.rules.charge_time==3 and run.state.gold==0,"load combat only")
-	check(run.state.player.energy==21 and run.state.rules.attack_cost==11 and run.state.rules.move_gain==11 and run.state.rules.infinite_energy,"energy config reload")
+	check(run.state.player.energy==11 and run.state.rules.attack_cost==11 and run.state.rules.move_gain==5 and run.state.rules.infinite_energy,"energy config reload")
 	await tap("tab2")
 	await tap("movement")
 	check(not run.state.rules.movement,"disable movement")
@@ -127,11 +127,11 @@ func test():
 	for k in game.lab.LAYERS:
 		if not game.lab.layers.get(k,false):
 			await tap("view_"+k)
-	await capture("v043_layers")
+	await capture("v050_layers")
 	press(KEY_ESCAPE)
 	var f = run.state.foes[0]
 	click(game.cell(f.pos))
-	await capture("v043_selected")
+	await capture("v050_selected")
 	check(game.lab.focus(run.state)==f and game.markings[0][0]==f.area,"selection")
 	for y in run.state.map.size():
 		for x in run.state.map[y].length():
@@ -148,7 +148,7 @@ func test():
 	run.start(["PE"],run.state.rules)
 	run.state.player.hp = 1
 	press(KEY_D)
-	await capture("v043_death")
+	await capture("v050_death")
 	check(game.overlay == "dead","death menu")
 	press(KEY_Z)
 	check(game.overlay == "" and run.state.player.hp == 1,"revive")
@@ -168,7 +168,7 @@ func test():
 	var approach = run.state.duplicate(true)
 	press(KEY_W)
 	await create_timer(0.55).timeout
-	await capture("v043_approach")
+	await capture("v050_approach")
 	check(run.state.player.hp==100 and run.state.foes[0].hp==30 and not run.state.log.has("你撞怪"),"walk up safely")
 	press(KEY_Z)
 	check(run.state==approach,"approach undo")
@@ -186,7 +186,7 @@ func test():
 	game.age = 0.22
 	check(game.location(run.state.foes[1]).x<game.cell(run.state.foes[1].pos).x,"enemy lunge")
 	await create_timer(0.55).timeout
-	await capture("v043_rams")
+	await capture("v050_rams")
 	press(KEY_R)
 	press(KEY_ENTER)
 	run.start(["P....E","......"],run.state.rules)
@@ -194,7 +194,7 @@ func test():
 		press(code)
 	var snapshot = run.state.duplicate(true)
 	await create_timer(0.6).timeout
-	await capture("v043_lock")
+	await capture("v050_lock")
 	check(snapshot==run.state and snapshot.foes[0].warning==1,"lock pause")
 	press(KEY_S)
 	check(run.state.player.hp==100,"dodge")
@@ -205,7 +205,7 @@ func test():
 	press(KEY_Q)
 	for i in 3:
 		press(KEY_W)
-		check(run.state.foes[11].hp==30 and run.state.player.energy==30+10*i,"opening movement only")
+		check(run.state.foes[11].hp==30 and run.state.player.energy==14+4*i,"opening movement only")
 	var all_cells = {}
 	for dir in run.DIRS:
 		for p in run.weapon.cells(run,dir):
@@ -213,30 +213,30 @@ func test():
 	check(all_cells==game.markings[4][0] and all_cells[Vector2i(14,13)],"four direction preview")
 	var preview = run.weapon.cells(run,Vector2i.UP)
 	await create_timer(0.5).timeout
-	await capture("v043_target")
+	await capture("v050_target")
 	press(KEY_UP)
-	check(run.events[0].cells==preview and run.state.player.energy==40 and run.state.foes[11].hp==20,"active preview shot")
+	check(run.events[0].cells==preview and run.state.player.energy==12 and run.state.foes[11].hp==20,"active preview shot")
 	press(KEY_Q)
 	await create_timer(0.6).timeout
-	await capture("v043_lane")
+	await capture("v050_lane")
 	click(game.cell(Vector2i(14,13)))
 	press(KEY_F2)
 	await tap("tab3")
 	await tap("view_visible")
 	await tap("view_attack")
 	press(KEY_ESCAPE)
-	await capture("v043_inspect")
+	await capture("v050_inspect")
 	click(game.cell(run.state.player.pos))
 	check(run.state.foes.any(func(a): return a.warning==1),"default lock")
 	press(KEY_UP)
-	check(run.state.player.hp==88 and run.state.player.energy==30,"stay in strike")
+	check(run.state.player.hp==88 and run.state.player.energy==2,"stay in strike")
 	press(KEY_Z)
 	press(KEY_A)
-	check(run.state.player.hp==100 and run.state.player.energy==50 and run.state.turn==5,"dodge and refill")
+	check(run.state.player.hp==100 and run.state.player.energy==16 and run.state.turn==5,"dodge and refill")
 	press(KEY_D)
 	press(KEY_UP)
 	press(KEY_UP)
-	check(run.state.player.hp==100 and run.state.player.energy==30 and run.state.gold==0 and run.state.kills==1,"lane kill")
+	check(run.state.player.hp==100 and run.state.player.energy==0 and run.state.gold==0 and run.state.kills==1,"lane kill")
 	press(KEY_W)
 	press(KEY_W)
 	check(run.state.gold==1 and run.state.growth.level==2,"coin")
@@ -249,13 +249,13 @@ func test():
 	press(KEY_W)
 	var leveled = run.state.duplicate(true)
 	check(game.overlay=="" and leveled.growth.level==2 and run.history.frames.size()==2,"passive level")
-	await capture("v043_level")
+	await capture("v050_level")
 	click(Vector2(1100,544))
 	check(game.overlay=="reward","open reward")
 	press(KEY_1)
 	press(KEY_RIGHT)
 	press(KEY_Z)
-	await capture("v043_reward")
+	await capture("v050_reward")
 	check(run.state==leveled and run.history.frames.size()==2,"preview quiet")
 	press(KEY_ESCAPE)
 	press(KEY_U)
@@ -268,12 +268,12 @@ func test():
 	check(run.state==leveled,"same choices")
 	press(KEY_F2)
 	await tap("tab0")
-	await capture("v043_growth_debug")
+	await capture("v050_growth_debug")
 	await tap("xp")
 	press(KEY_ESCAPE)
 	check(run.history.frames.size()==2 and run.state.growth.pending.size()==3,"debug grant")
 	press(KEY_U)
-	await capture("v043_stack")
+	await capture("v050_stack")
 	click(Vector2(565,364))
 	var key = run.state.growth.pending[0][1]
 	var prior = run.state.rules[key]
@@ -286,7 +286,7 @@ func test():
 	press(KEY_ENTER)
 	check(game.overlay=="" and run.state.growth.pending.size()==1,"keyboard confirm")
 	press(KEY_TAB)
-	await capture("v043_stats")
+	await capture("v050_stats")
 	check(game.overlay=="stats","stats")
 	press(KEY_TAB)
 	check(game.overlay=="","close stats")
@@ -294,8 +294,30 @@ func test():
 	press(KEY_ENTER)
 	game.sound = false
 	game.lab.layers = {"charge":true,"warning":true}
+	await hunt_ui()
+	press(KEY_F2)
+	await tap("preset0")
+	press(KEY_ESCAPE)
 	var replay = preload("res://tests/play.gd")
-	for code in replay.ROUTE:
+	await keyboard_route(replay.ROUTE)
+	await create_timer(0.6).timeout
+	await capture("v050_clear")
+	check(run.state.foes.is_empty() and run.state.player.hp>0 and game.overlay=="complete","keyboard clear")
+	press(KEY_Z)
+	check(run.state.foes.size()==1,"undo victory")
+	press(KEY_R)
+	press(KEY_ENTER)
+	await keyboard_route(replay.CAUTIOUS)
+	await capture("v050_survivor")
+	check(game.overlay=="complete" and not run.state.invincible and run.state.player.hp==75 and run.state.hunt.completed==3,"normal survival")
+	await create_timer(0.35).timeout
+	print("Scene checks: ",total,", failed: ",failures)
+	quit(1 if failures else 0)
+
+func keyboard_route(route):
+	var run = game.run
+	var replay = preload("res://tests/play.gd")
+	for code in route:
 		while not run.state.growth.pending.is_empty():
 			for key_name in replay.PRIORITY:
 				var idx = run.state.growth.pending[0].find(key_name)
@@ -310,11 +332,101 @@ func test():
 		check(run.state.turn==turn+1,"one action per key")
 		if run.state.player.hp==0:
 			break
-	await create_timer(0.6).timeout
-	await capture("v043_clear")
-	check(run.state.foes.is_empty() and run.state.player.hp>0,"keyboard clear")
+		if run.state.turn%50==0:
+			await process_frame
+
+func hunt_ui():
+	var run = game.run
+	press(KEY_F2)
+	await tap("tab8")
+	for i in 4:
+		await tap("preset"+str(i))
+		check(run.state.rules.hunt_enabled==(i>=2) and run.state.rules.spawn_enabled==(i%2==1) and run.state.turn==0,"preset")
+	await capture("v050_modes")
+	await tap("batch")
+	check(run.state.foes.size()>15,"batch")
+	await tap("remove_dynamic")
+	check(run.state.foes.size()==15,"remove")
+	await tap("boost")
+	check(run.state.hunt.value==90,"boost")
+	await tap("zero")
+	await tap("prepare")
+	press(KEY_ESCAPE)
+	await capture("v050_prep")
+	for i in 5:
+		press(KEY_W)
+	check(run.state.hunt.phase=="active" and run.state.hunt.left==20,"active after full prep")
+	var snapshot = run.state.duplicate(true)
+	await capture("v050_start_hunt")
+	press(KEY_TAB)
+	await tap("report")
+	await capture("v050_report")
+	press(KEY_ESCAPE)
+	press(KEY_F2)
+	await tap("tab3")
+	await tap("view_line")
+	await tap("view_spots")
+	press(KEY_ESCAPE)
+	await capture("v050_geometry")
+	check(snapshot==run.state and game.markings[8]==run.Spawn.candidates(run),"pause and pure geometry")
 	press(KEY_Z)
-	check(run.state.foes.size()==1,"undo victory")
-	await create_timer(0.35).timeout
-	print("Scene checks: ",total,", failed: ",failures)
-	quit(1 if failures else 0)
+	check(run.state.hunt.phase=="prep","undo phase")
+	press(KEY_W)
+	check(run.state==snapshot,"repeat phase")
+	press(KEY_F2)
+	await tap("view_line")
+	await tap("view_spots")
+	await tap("tab5")
+	await capture("v050_hunt")
+	for k in game.lab.HUNT:
+		if k!="meter": await tap(k+"+")
+	for k in ["hunt_charge","hunt_vision","hunt_limit","hunt_enabled"]:
+		await tap(k)
+	check(run.state.foes.all(func(f):return not f.wild),"off")
+	await tap("tab6")
+	await capture("v050_spawn")
+	for k in game.lab.SPAWN.keys()+game.lab.WILD.keys():
+		await tap(k+"+")
+	await tap("spawn_enabled")
+	await tap("tab7")
+	await capture("v050_bonus")
+	for k in game.lab.BONUS:
+		await tap(k+"+")
+	await tap("hunt_bonus")
+	var custom = run.state.rules.duplicate(true)
+	await tap("save")
+	await tap("defaults")
+	await tap("load")
+	check(run.state.rules==custom and custom.wild_interval==4 and custom.hunt_goal==4 and custom.gold_3==4 and not custom.spawn_enabled,"hunt config")
+	await tap("defaults")
+	await tap("tab8")
+	await tap("begin")
+	await tap("stop")
+	press(KEY_ESCAPE)
+	await capture("v050_rest")
+	check(run.state.hunt.phase=="rest","debug end")
+	press(KEY_F2)
+	await tap("skip_rest")
+	await tap("skip_cool")
+	check(run.state.hunt.phase=="normal","skips")
+	await tap("preset3")
+	press(KEY_ESCAPE)
+	run.debug_edit("invincible")
+	var peak = 0
+	for i in 500:
+		if game.overlay=="complete":
+			break
+		press(KEY_SPACE)
+		peak = maxi(peak,run.state.foes.size())
+		if run.state.hunt.phase=="active" and run.state.hunt.left==9 and run.state.hunt.started==1:
+			await create_timer(0.6).timeout
+			await capture("v050_active")
+	await capture("v050_success")
+	print("Invincible waiting: ",run.state.turn," turns, peak ",peak," foes, ",run.state.hunt)
+	check(game.overlay=="complete" and run.state.hunt.completed==3 and peak==30,"full goal")
+	press(KEY_ENTER)
+	press(KEY_SPACE)
+	check(game.overlay=="" and run.state.hunt.left==4,"continue after goal")
+	press(KEY_Z)
+	press(KEY_Z)
+	check(not run.state.complete and run.state.hunt.phase=="active","undo completion")

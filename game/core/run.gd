@@ -1,5 +1,7 @@
 extends RefCounted
 
+const Hunt = preload("res://core/hunt.gd")
+const Spawn = preload("res://core/spawning.gd")
 const Edges = preload("res://core/edges.gd")
 const Clock = preload("res://core/clock.gd")
 const History = preload("res://core/history.gd")
@@ -31,6 +33,8 @@ func start(rows, rules, edges = []):
 	events.clear()
 	state = {
 		"rules":rules.duplicate(true), "turn":0, "rng":rules.seed, "map":[], "edges":edges,
+		"hunt":Hunt.create(), "spawn_left":0, "complete":false,
+		"stats":{"moves":0,"shots":0,"misses":0,"waits":0,"damage":0},
 		"growth":Growth.create(rules), "beans":{}, "gold":0, "coins":{},
 		"foes":[], "kills":0, "next_id":1, "invincible":false, "ended":false,
 		"player":{"id":0, "pos":Vector2i.ZERO, "hp":rules.health, "dir":Vector2i.UP, "move_dir":Vector2i.UP, "attack_dir":Vector2i.ZERO,
@@ -48,8 +52,14 @@ func start(rows, rules, edges = []):
 			if row[x] == "E":
 				spawn(Vector2i(x,y))
 
-func spawn(pos,test=false):
-	state.foes.append(Pursuit.create(self,pos,test))
+	state.hunt.highest = state.player.pos.y
+	Spawn.reset(state)
+
+func spawn(pos,test=false,dynamic=false):
+	var f = Pursuit.create(self,pos,test)
+	f.dynamic = dynamic
+	Hunt.enlist(state,f)
+	state.foes.append(f)
 	state.next_id += 1
 
 func walkable(p: Vector2i) -> bool:
@@ -91,6 +101,7 @@ func resolve(dir: Vector2i,kind):
 	var hero = state.player
 	var origin = hero.pos
 	var previous_energy = hero.energy
+	var kills_before = state.kills
 	var contacted = -1
 	match kind:
 		"move":
@@ -100,6 +111,7 @@ func resolve(dir: Vector2i,kind):
 				contacted = foe.id
 				Damage.collide(state,foe,events,hero)
 			if hero.hp>0 and not foe_at(dest):
+				state.stats.moves += 1
 				hero.pos = dest
 				hero.dir = dir
 				hero.move_dir = dir
@@ -108,14 +120,32 @@ func resolve(dir: Vector2i,kind):
 		"attack":
 			hero.dir = dir
 			hero.attack_dir = dir
+			state.stats.shots += 1
 			if not state.rules.infinite_energy:
 				hero.energy -= state.rules.attack_cost
 			weapon.fire(self,dir)
 		"wait":
-			pass
+			state.stats.waits += 1
+	Hunt.expand(state)
 	Pursuit.advance(self,contacted,origin)
 	Growth.settle(state,events)
+	Hunt.expand(state)
+	if hero.hp>0:
+		Spawn.advance(self)
+	Hunt.advance(self,state.kills-kills_before)
+	check_goal()
 	summarize(kind,dir,hero.energy-previous_energy,hero.pos!=origin)
+
+func check_goal():
+	var s = state
+	if s.complete or s.player.hp<=0:
+		return
+	if s.rules.hunt_enabled:
+		s.complete = s.hunt.completed>=s.rules.hunt_goal
+	else:
+		s.complete = not s.rules.spawn_enabled and s.foes.is_empty()
+	if s.complete:
+		events.append({"type":"complete"})
 
 func claim(index: int) -> bool:
 	if not Growth.apply_choice(state,index):
@@ -155,6 +185,8 @@ func summarize(kind,dir,energy_delta,moved):
 	var parts = []
 	var facing = ["上","右","下","左"][DIRS.find(dir)] if dir in DIRS else ""
 	if kind=="attack":
+		if not hits:
+			state.stats.misses += 1
 		parts.append("向%s攻击  耗能%d" % [facing,-energy_delta])
 		parts.append("命中%d只  伤害%d" % [hits,dealt] if hits else "空挥")
 	elif kind=="wait":
@@ -211,6 +243,19 @@ func debug_edit(key, delta = 0) -> bool:
 		return false
 	var r = state.rules
 	match key:
+		"zero","boost","meter","prepare","begin","stop","skip_rest","skip_cool":
+			if not Hunt.debug_action(self,key,delta):
+				return false
+		"batch":
+			var rng_before = state.rng
+			if Spawn.batch(self)==0:
+				state.rng = rng_before
+				return false
+		"remove_dynamic":
+			var kept = state.foes.filter(func(f): return not f.dynamic)
+			if kept.size()==state.foes.size():
+				return false
+			state.foes = kept
 		"xp":
 			Growth.grant(state,r.debug_xp)
 			return true
@@ -261,8 +306,12 @@ func debug_edit(key, delta = 0) -> bool:
 					return false
 				delta = n-old
 				r[key] = n
+				if not Settings.valid(r):
+					r[key] = old
+					return false
 			else:
 				return false
+			Hunt.changed(self,key)
 			state.player.hp = mini(state.player.hp,r.health)
 			state.player.energy = mini(state.player.energy,r.max_energy)
 			r.initial_energy = mini(r.initial_energy,r.max_energy)
@@ -276,13 +325,17 @@ func debug_edit(key, delta = 0) -> bool:
 						if f.mode=="patrol" and not f.area.has(f.pos):
 							f.mode = "return"
 					"period","patrol_period":
-						f.wait = mini(f.wait,r.patrol_period if f.mode=="patrol" else r.period)
+						if not f.wild:
+							f.wait = mini(f.wait,r.patrol_period if f.mode=="patrol" else r.period)
 					"search_time":
 						f.search = mini(f.search,r.search_time)
 					"attacks","charging","charge_time","warning_time","enemy_min","enemy_max","enemy_width":
 						Pursuit.unlock(f)
 						if f.mode=="warning":
 							f.mode = "chase" if f.last!=null else "return"
+	if key in ["stop","hunt_goal","spawn_enabled","hunt_enabled","clear","remove_dynamic","spawn"]:
+		state.complete = false
+		check_goal()
 	history.clear()
 	events.clear()
 	state.previous_log = []

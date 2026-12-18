@@ -94,7 +94,9 @@ func command(id):
 		return
 	if overlay == "" and id not in ["unselect","stats","debug","reward","audio","undo","reset","range","intent","cancel"]:
 		return
-	if overlay == "stats" and id not in ["stats","cancel"]:
+	if overlay in ["report","complete"] and id not in ["undo","cancel","again","stats"]:
+		return
+	if overlay == "stats" and id not in ["stats","cancel","report"]:
 		return
 	if overlay == "reward" and id not in ["cancel","reward","pick0","pick1","pick2","claim"]:
 		return
@@ -109,6 +111,8 @@ func command(id):
 	match id:
 		"unselect":
 			lab.target = -1
+		"report":
+			overlay = "report"
 		"stats":
 			overlay = "" if overlay=="stats" else "stats"
 		"reward":
@@ -135,7 +139,9 @@ func command(id):
 		"reset":
 			overlay = "reset"
 		"again":
-			if overlay in ["ended","reset"]:
+			if overlay in ["complete","report"]:
+				overlay = ""
+			elif overlay in ["ended","reset"]:
 				run.reset()
 				lab.target = -1
 				arena.queue_redraw()
@@ -196,6 +202,8 @@ func step(dir,kind):
 			energy_flash = 1.0
 		if not s.player.hp:
 			overlay = "dead"
+		elif run.events.any(func(e): return e.type=="complete"):
+			overlay = "complete"
 	refresh()
 
 func animate(cue, message):
@@ -241,10 +249,18 @@ func _draw():
 					draw_rect(Rect2(cell(p)-Vector2(12,12),Vector2(24,24)),Color(RED,0.7-age*3))
 	for foe in s.foes:
 		var pt = location(foe)
+		if foe.wild:
+			draw_rect(Rect2(pt-Vector2(12,12),Vector2(24,24)),Color("8435cc88"))
+			for side_x in [-1,1]:
+				rect(pt.x+side_x*12-1,pt.y-7,3,17,VIOLET)
+				rect(pt.x+side_x*10-2,pt.y-10,5,5,VIOLET)
+				rect(pt.x+side_x*9-2,pt.y+9,5,3,VIOLET)
 		sprite(Art.BEAST,pt)
+		if foe.wild:
+			rect(pt.x-6,pt.y+10,12,3,VIOLET)
 		rect(pt.x-11,pt.y-14,22,4,INK)
 		rect(pt.x-10,pt.y-13,round(20*foe.hp/float(s.rules.enemy_health)),2,RED)
-		if lab.layers.charge and s.rules.attacks and foe.last!=null:
+		if lab.layers.charge and s.rules.attacks and foe.last!=null and (not foe.wild or s.rules.hunt_charge):
 			rect(pt.x-11,pt.y-11,22,4,INK)
 			rect(pt.x-10,pt.y-10,round(20*foe.charge/float(s.rules.charge_time)),2,GOLD)
 		if foe.mode=="alert" or (foe.warning and lab.layers.warning):
@@ -270,7 +286,7 @@ func _draw():
 	draw_hud()
 	if hint and age < 1.1 and overlay in ["","debug"]:
 		var x = 640 if overlay else 481
-		var y = 698 if overlay else 657
+		var y = 698 if overlay else 734
 		panel(x-155,y,310,40,INK,RIM)
 		center(x,y+26,hint,16,TEAL)
 

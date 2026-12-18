@@ -3,10 +3,15 @@ extends RefCounted
 static func hit(s, target, amount, events, source="attack"):
 	var loss: int = 0 if target.id == 0 and s.invincible else mini(amount, target.hp)
 	target.hp -= loss
+	if target.id==0:
+		s.stats.damage += loss
 	events.append({"type":"hit", "pos":target.pos, "loss":loss, "id":target.id, "source":source})
 	if target.id != 0 and target.hp == 0:
 		s.foes.erase(target)
 		s.kills += 1
+		if target.wild:
+			s.hunt.kills += 1
+			s.hunt.total += 1
 		if s.rules.drop:
 			s.coins[target.pos] = s.coins.get(target.pos,0) + s.rules.drop
 		events.append({"type":"kill", "pos":target.pos})

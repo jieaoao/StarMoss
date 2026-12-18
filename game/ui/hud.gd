@@ -8,6 +8,7 @@ const WHITE = "ebf3ff"
 const MUTED = "9bb0c9"
 const TEAL = "60edd3"
 const GOLD = "ffd15a"
+const VIOLET = "ce9bff"
 const RED = "ff7181"
 
 var energy_flash = 0.0
@@ -83,14 +84,15 @@ func draw_hud():
 	zones.clear()
 	var s = run.state
 	Art.stamp(self,Art.GEM,Vector2(40,24),3)
-	label(90,54,"吃豆人",32,WHITE,true)
+	label(90,52,"星苔遗迹",26,WHITE,true)
 	rect(212,28,2,28,RIM)
-	label(235,50,"星苔遗迹",22,GOLD,true)
+	var heading = {"prep":"准备狂猎","active":"狂猎开始" if s.hunt.left==s.rules.hunt_duration else "狂猎中","rest":"狂猎结束"}.get(s.hunt.phase,"狂猎降临")
+	label(226,50,heading,22,VIOLET if s.hunt.phase=="active" else GOLD,true)
 	panel(350,26,88,32,"163638","235258")
-	center(394,48,"行动制",16,TEAL,true)
+	center(394,48,"v0.5.0",16,TEAL,true)
 	button("stats",466,22,149,40,"Tab   角色属性")
 	Art.stamp(self,Art.BEAST,Vector2(665,24),2)
-	label(707,49,"剩余敌人",17,MUTED)
+	label(707,49,"存活敌人",17,MUTED)
 	label(789,50,"%02d" % s.foes.size(),23,RED,true)
 	button("audio",863,22,115,40,"音效  " + ("开" if sound else "关"))
 	button("debug",990,22,121,40,"F2   调试")
@@ -101,6 +103,7 @@ func draw_hud():
 	else:
 		draw_stats(s)
 		draw_log(s)
+	draw_hunt(s)
 	draw_history(s)
 	key(30,744,96,"W A S D")
 	label(136,766,"移动回能",17)
@@ -120,6 +123,8 @@ func draw_hud():
 		rect(0,0,1280,800,"050916c9")
 		if overlay == "debug":
 			lab.panel_ui(self,s)
+		elif overlay=="complete" or overlay=="report":
+			draw_report(s)
 		elif overlay == "stats":
 			draw_attributes(s)
 		elif overlay == "reward":
@@ -154,20 +159,54 @@ func draw_stats(s):
 	rect(966,248,254.0*g.xp/g.needed,7,GOLD)
 	label(965,287,"攻击 %d   射程 %d–%d   耗能 %d" % [r.power,r.blind+1,value(s,"length"),r.attack_cost],16,WHITE,true)
 
+func draw_hunt(s):
+	var h = s.hunt
+	var r = s.rules
+	var tone = {"normal":"959acc","prep":GOLD,"active":VIOLET,"rest":TEAL,"cool":MUTED}[h.phase]
+	panel(946,317,294,100,PANEL,tone if h.phase in ["prep","active"] else RIM)
+	var name_text = run.Hunt.LABELS[h.phase]
+	var meter = "%d / %d" % [h.value,r.hunt_max]
+	var detail = "每步 +%d   击杀 +%d" % [r.hunt_step,r.hunt_kill]
+	name_text = "探索 · 狂猎值" if h.phase=="normal" else name_text
+	if h.phase!="normal":
+		meter = "剩 %d 步" % h.left
+		detail = "准备走位，积攒能量"
+		if h.phase=="active":
+			if h.left==r.hunt_duration:
+				name_text = "狂猎开始"
+			detail = "本轮击杀 %d" % h.kills
+		elif h.phase=="rest":
+			detail = "击杀 %d   金币 +%d" % [h.kills,h.bonus]
+		elif h.phase=="cool":
+			detail = "暂停积累狂猎值"
+	if not r.hunt_enabled:
+		name_text = "持续刷新" if r.spawn_enabled else "基础战斗"
+		meter = "狂猎关闭"
+		detail = lab.spawn_info(self,s) if r.spawn_enabled else "清空全部敌人"
+	label(964,344,name_text,17,tone,true)
+	label(1120,344,meter,16,WHITE,true)
+	rect(965,356,256,7,"344761")
+	rect(965,356,256.0*h.value/r.hunt_max,7,tone)
+	var detail_size = 15
+	var space = 172 if r.hunt_enabled else 256
+	while detail_size>11 and regular.get_string_size(detail,HORIZONTAL_ALIGNMENT_LEFT,-1,detail_size).x>space:
+		detail_size -= 1
+	label(964,390,detail,detail_size,WHITE)
+	if r.hunt_enabled:
+		center(1182,390,"%d/%d 轮" % [h.completed,r.hunt_goal],13 if h.completed>=100 or r.hunt_goal>=100 else 15,TEAL if s.complete else tone,true)
+
 func draw_history(s):
 	var n = run.history.frames.size()
 	var cap = s.rules.capacity
-	panel(946,325,294,165,"142638","305364")
-	Art.stamp(self,Art.TIME,Vector2(966,348),2)
-	label(1002,365,"行动回溯",19,WHITE,true)
-	label(1140,365,"%d / %d" % [n,cap],18,TEAL,true)
+	panel(946,425,294,73,"142638","305364")
+	label(963,455,"回溯  %d / %d" % [n,cap],16,TEAL,true)
 	var bars = cap if cap <= 12 else 1
 	for i in bars:
-		var w = 258.0/bars
-		rect(966+i*w,386,w-5,15,"304559")
+		var w = 123.0/bars
+		rect(964+i*w,469,w-3,9,"304559")
 		if i < n:
-			rect(966+i*w,386,(w-5)*(1.0 if cap<=12 else float(n)/cap),15,TEAL)
-	button("undo",966,421,254,48,"Z     回溯一步","green",n==0)
+			rect(964+i*w,469,(w-3)*(1.0 if cap<=12 else float(n)/cap),9,TEAL)
+	button("undo",1094,439,129,45,"Z   退一步","green",n==0)
 
 func draw_log(s):
 	panel(946,506,294,213)
@@ -191,8 +230,8 @@ func draw_log(s):
 		var previous = "上步  "+"  ".join(s.previous_log)
 		if regular.get_string_size(previous,HORIZONTAL_ALIGNMENT_LEFT,-1,13).x<=254:
 			label(966,663,previous,13,MUTED)
-	if s.foes.is_empty():
-		label(966,696,"已清场！可回溯或重开。",16,TEAL,true)
+	if s.complete and not s.foes.any(func(f): return f.warning):
+		label(966,696,"测试完成 · Tab 查看战绩",16,TEAL,true)
 	else:
 		var eta = 999
 		for foe in s.foes:
@@ -241,7 +280,22 @@ func draw_attributes(s):
 	rect(425,527,430,1,RIM)
 	label(425,566,"蓝豆 +%d    紫晶 +%d    击杀 +%d 经验    金币 %d" % [s.rules.bean_xp,s.rules.rare_xp,s.rules.kill_xp,s.gold],17,GOLD)
 	label(425,604,"红心生命豆   +%d 生命，满血时留在原地" % s.rules.heal,17,RED)
-	label(425,643,"升级自动暂存奖励，可随时按 U 查看。",16,MUTED)
+	button("report",425,624,430,42,"查看本局战绩")
+
+func draw_report(s):
+	var h = s.hunt
+	var t = s.stats
+	panel(330,120,620,560,INK,VIOLET)
+	center(640,181,"测试完成" if s.complete else "本局战绩",30,GOLD,true)
+	var subtitle = "狂猎结束 · 本轮击杀 %d    额外金币 +%d" % [h.kills,h.bonus] if h.phase=="rest" else ("清场成功" if s.complete and not s.rules.hunt_enabled else "星苔遗迹 · 狂猎降临")
+	center(640,223,subtitle,18,VIOLET)
+	var rows = [["有效行动",s.turn,"成功移动",t.moves],["主动攻击",t.shots,"其中空挥",t.misses],["原地等待",t.waits,"总击杀",s.kills],["触发狂猎",h.started,"完成狂猎",h.completed],["猎怪击杀",h.total,"累计金币",s.gold],["累计受伤",t.damage,"当前等级",s.growth.level],["当前生命","%d / %d"%[s.player.hp,s.rules.health],"当前能量",s.player.energy]]
+	for i in rows.size():
+		for col in 2:
+			var x = 389+col*273
+			label(x,274+i*43,rows[i][col*2],18,MUTED)
+			label(x+130,274+i*43,str(rows[i][col*2+1]),19,WHITE,true)
+	button("cancel",392,588,496,54,"Esc    继续游戏","green")
 
 func draw_rewards(s):
 	var pending = s.growth.pending

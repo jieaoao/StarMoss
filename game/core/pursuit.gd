@@ -8,7 +8,7 @@ const MODES = {"patrol":"巡逻","alert":"警觉","chase":"追击","warning":"�
 
 static func create(run,pos,test):
 	var s = run.state
-	return {"id":s.next_id, "test":test, "pos":pos, "home":pos, "hp":s.rules.enemy_health,
+	return {"id":s.next_id, "test":test, "wild":false, "dynamic":false, "pos":pos, "home":pos, "hp":s.rules.enemy_health,
 		"area":Nav.territory(run,pos), "goal":null, "previous":null, "last":null,
 		"mode":"patrol", "wait":1+(s.next_id-1)%s.rules.patrol_period,
 		"search":0,"charge":0,"warning":0,"locked":[],"direction":Vector2i.ZERO}
@@ -56,7 +56,7 @@ static func observe(run,f,struck):
 	if struck or Nav.visible(run,f,p):
 		if f.last==null:
 			f.mode = "alert"
-			f.wait = s.rules.period
+			f.wait = s.rules.hunt_period if f.wild else s.rules.period
 			f.goal = null
 			run.events.append({"type":"alert","id":f.id})
 		else:
@@ -65,7 +65,7 @@ static func observe(run,f,struck):
 		f.search = s.rules.search_time
 		return true
 	if f.last!=null:
-		if (s.rules.limited and not Nav.within_home(s,f,p)) or f.search<=0:
+		if (not f.wild and s.rules.limited and not Nav.within_home(s,f,p)) or f.search<=0:
 			calm(f)
 		else:
 			f.mode = "search"
@@ -75,7 +75,7 @@ static func prepare(run,f,seen,ram_ready):
 	var r = run.state.rules
 	if f.last==null or not r.attacks:
 		return false
-	f.charge = mini(r.charge_time,f.charge+1) if r.charging else r.charge_time
+	f.charge = mini(r.charge_time,f.charge+1) if (r.hunt_charge if f.wild else r.charging) else r.charge_time
 	if ram_ready or not seen or f.charge<r.charge_time:
 		return false
 	for d in run.DIRS:
@@ -84,7 +84,7 @@ static func prepare(run,f,seen,ram_ready):
 			f.mode = "warning"
 			f.locked = cells
 			f.direction = d
-			f.warning = r.warning_time
+			f.warning = r.hunt_warning if f.wild else r.warning_time
 			return true
 	return false
 
@@ -99,7 +99,7 @@ static func move(run,f,contacted,ram_ready):
 	f.wait -= 1
 	if f.wait>0:
 		return
-	f.wait = s.rules.patrol_period if wandering else s.rules.period
+	f.wait = s.rules.hunt_period if f.wild else (s.rules.patrol_period if wandering else s.rules.period)
 	if contacted:
 		return
 	if wandering and (f.goal==null or f.goal==f.pos or run.foe_at(f.goal)):
@@ -142,6 +142,8 @@ static func advance(run,contacted,origin):
 			if not bumped and s.player.pos in f.locked:
 				Damage.hit(s,s.player,s.rules.enemy_power,run.events)
 			unlock(f)
+			if f.mode=="warning":
+				f.mode = "patrol" if f.area.has(f.pos) else "return"
 		else:
 			# Only a foe already next to a stationary player may ram. A due
 			# collision takes priority over starting a new warning, not an old lock.

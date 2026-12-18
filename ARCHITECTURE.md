@@ -1,12 +1,19 @@
 # 项目结构与约束
 
-## game/ v0.4.3 普通版
+## game/ v0.5.0 普通版
 
-- 本节覆盖下方旧版实现描述。普通版不读取 shared/。core/settings.gd 载入 balance.cfg，约束数值并保存至 user://combat_043.cfg。载入时缺少新版文件则只读兼容 user://combat_04.cfg，REPLACED 指定旧版需要更新的参数，其他缺项使用默认值。core/run.gd 只在重开时应用整份预设。配置中 blind 和 length 独立，界面换算最近与最远格。地图从 ruins.txt 读取 30×21，v 为紫晶，墙线 61×43，ui/arena.gd 每格 30 像素，全图可见。
+- 本节覆盖下方旧版实现描述。普通版不读取 shared/。core/settings.gd 载入 balance.cfg，约束数值并保存至 user://combat_050.cfg。启动只读项目默认，手动载入时缺少新版文件则按顺序只读兼容 user://combat_043.cfg、user://combat_04.cfg，REPLACED 仅指定 04 旧版需要更新的参数，其他缺项使用默认值。core/run.gd 只在重开时应用整份预设。配置中 blind 和 length 独立，界面换算最近与最远格。地图从 ruins.txt 读取 30×21，v 为紫晶，墙线 61×43，ui/arena.gd 每格 30 像素，全图可见。
 - core/navigation.gd 统一地格距离、连通区、视线与寻路。core/pursuit.gd 的 create 创建每只怪的巡逻表和初始行动进度，advance 只随有效行动执行，依次观察、处理原锁定或准备攻击、移动和搜索计时。run.act 与 attack、wait_turn 统一走 clock.submit，can_act 按种类验证后只记一次历史。run.resolve 在 move 分支处理碰撞、进格回能及拾取，在 attack 分支扣能并调用 weapon.fire，wait 直接进入怪物阶段。player.energy、move_dir、attack_dir、dir 与日志随 state 回溯。Q 合并四个方向的 weapon.cells 并标记各格目标。core/forward.gd 的 rays 由玩家、怪物、预览共用。锁定格直接存入敌人字典，释放时不重算。
 - run.resolve 将出发格传给 Pursuit.advance，预测时传当前格。若已进格，move 对指向玩家落脚格的移动让位，wait 留 1。若玩家没移动，检查格边、移动时机和本步接触编号，允许贴身撞击优先于新锁定。原锁定独立处理。collision 事件记录发起者与方向，hit 的 source 区分普攻和碰撞，显示不驱动战斗。
 - core/damage.gd 生成 state.coins，core/growth.gd 进格先加 state.gold 再收豆。怪物全部字段、规则和资源置于 state，history 深复制。巡逻选点与奖励独立使用 random.gd。预览走副本，不改游戏随机种子。
-- ui/lab.gd 处理调试页、角色选择和参数存取，ui/overlay.gd 在输入后刷新范围，绘制只读取。选中用 id 查找，禁止在回溯后复用旧怪物引用。game/tests/play.gd 为默认配置的固定按键清场回放。
+- ui/lab.gd 处理调试页、角色选择和参数存取，ui/overlay.gd 在输入后刷新范围，绘制只读取。选中用 id 查找，禁止在回溯后复用旧怪物引用。game/tests/play.gd 回放两条完整模式路线和一条固定清场路线。
+
+### 狂猎与刷新
+
+- 仍由 clock.submit 验证和记历史。run.resolve 处理玩家输入、更新最高行与参与者、原有追击、成长、入界怪物、按旧阶段补怪、最后切换阶段和检查目标。阵亡步停止补怪，不发存活奖。stats 记录成功移动、攻击、空挥、等待和实际受到的伤害。击杀、行动和金币复用原计数。
+- core/hunt.gd 管 state.hunt 的 phase、left、value、highest、轮次、击杀和奖励。enter 是阶段切换入口，按新旧刷新规则决定是否重计。enlist 和 release 改参与标志、目标与移动进度，保留已有 locked 和 warning。navigation.visible 与 pursuit 按 wild 标记取实际视野、充能、预警及移速。damage.hit 依据死亡时标记累计击杀。普通与狂猎共用战斗代码。
+- core/spawning.gd 从玩家格广度优先搜索。按父格计算路径距离，每格最多入队一次。candidates 只读，供 F2 图层与实际补怪共用。batch 将候选按遮挡和最后移动方向分组，用 random.gd 无放回抽取，不改资源层。刷新策略由阶段及开关推导，spawn_left、rng、next_id 和怪物 dynamic 标志均在快照中。调试近身生成标为 test。
+- 目标达成标记 complete 进历史，实际行动触发一次统计弹窗，可继续或回溯。调试参数与切换阶段清历史，单独保存预设不推进世界。预览只在输入后计算，_process 不执行游戏动作。
 
 ## 格边墙 · 三个独立工程
 

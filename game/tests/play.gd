@@ -2,7 +2,9 @@ extends SceneTree
 
 const Run = preload("res://core/run.gd")
 # Uppercase = movement, lowercase = attack, dot = wait.
-const ROUTE = "UUUuRLuuUULLDLLLDLllLULLLUULLLuUuLDRDULURRRRURUUUrRLrRRRRuuUULULURURrrDULUUlllLLLDlDUllURRRRRRRRDDRRDddUURRUrDUrrRRRDRDUDlllLDDRURRRDDRUrrrRRDDDLDDLDdRDllrRrRDDLRRRDDLLLLDDLDLULLDLuu"
+const ROUTE = "UUUuRLuuUULLDLLLDLllLULLLUULLLuUuLDRDULURRRRURUURrrULRRRRuuUULULURURrrDULUUlllLLLDDUllLLLRURRRRRRRRRRDDRRDddUURRUDUrrrRRRRdDDDLDDLDLDDRDRDRRRRDDrrrRRRDDrrLUUULUUURRUUuUuDDLDDLDDLLULDDRRDDll"
+const SURVIVAL = "UUUuRLuuUUUUUuUuULLlUDlLLLULLLLUUUrRrRURRUuuLLULlLlLUlUDLLlLLRDDLDDLDrrRDDDRDDUDUDUDRrUlDUllDLrULRrDDDRDRDDRDRDlllDRRDULrDUrrLUuUUURRURRURRUuuURURUuUuUUURllRlRRRRRRDRRRURRDDUUURRUUuUuURRUULDULUULLLLLDDLUllUlDUlLLrDLLUDUDUrrdDLLDURDUDrruUDLL"
+const CAUTIOUS = "...R.......R....D....uLD..ll..UD.RRl........................................................................U..R..DRURDLUrrrRDUrDURLRLDLLrrRURDLUDUrrrRRUUUU...L.....................uL...rr..L....L..L.....D....................................................R.....LUDUDUDUDUDUDUD.RLrUDrrRUlU.R....U........lD...uL...U.Lr......................D..........U...dR....D...uR..D....................R...U.......................RDRDLRLRLRLRLD"
 const PRIORITY = ["health","power","ram","length","pierce"]
 
 func submit(run,code):
@@ -12,9 +14,20 @@ func submit(run,code):
 	return run.act(dir) if code==code.to_upper() else run.attack(dir)
 
 func _init():
+	var normal = replay(SURVIVAL)
+	var cautious = replay(CAUTIOUS)
+	var basic = replay(ROUTE)
+	print("Routes and final-step replay: ",normal and basic and cautious)
+	quit(0 if normal and basic and cautious else 1)
+
+func replay(route):
+	var fixed = route==ROUTE
 	var run = Run.new()
 	var s = run.state
-	for code in ROUTE:
+	if fixed:
+		run.debug_edit("hunt_enabled")
+		run.debug_edit("spawn_enabled")
+	for code in route:
 		while not s.growth.pending.is_empty():
 			for key in PRIORITY:
 				var idx = s.growth.pending[0].find(key)
@@ -23,11 +36,13 @@ func _init():
 					break
 		if not submit(run,code):
 			printerr("Route blocked after ",s.turn)
-			quit(1)
-			return
+			return false
 	print("Turns ",s.turn," kills ",s.kills," level ",s.growth.level," HP ",s.player.hp," gold ",s.gold)
-	var cleared = s.foes.is_empty() and s.player.hp>0
+	print("Fixed: ",fixed," hunt ",s.hunt," stats ",s.stats)
 	var snapshot = s.duplicate(true)
-	var replay = run.rewind() and run.state.foes.size()==1 and submit(run,ROUTE.right(1)) and run.state==snapshot
-	print("Clear and rewind final kill: ",cleared and replay)
-	quit(0 if cleared and replay else 1)
+	var ok = run.rewind() and submit(run,route.right(1)) and run.state==snapshot
+	if route==CAUTIOUS:
+		return ok and s.complete and s.player.hp==75 and s.hunt.completed==3 and not s.invincible
+	if fixed:
+		return ok and s.foes.is_empty() and s.player.hp>0 and s.complete
+	return ok and s.hunt.completed==2 and s.player.hp==0

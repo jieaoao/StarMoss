@@ -34,9 +34,11 @@ static func clear_line(run,a,b):
 	return true
 
 static func in_range(s,f,p):
-	return not s.rules.limited or (distance(f.pos,p)<=s.rules.sight and within_home(s,f,p))
+	return f.wild or not s.rules.limited or (distance(f.pos,p)<=s.rules.sight and within_home(s,f,p))
 
 static func visible(run,f,p):
+	if f.wild:
+		return run.state.rules.hunt_vision or clear_line(run,f.pos,p)
 	return in_range(run.state,f,p) and (not run.state.rules.occlusion or clear_line(run,f.pos,p))
 
 # BFS from a cell. Empty target explores a whole connected area.

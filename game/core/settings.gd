@@ -1,7 +1,8 @@
 extends RefCounted
 
 const LEGACY = "user://combat_04.cfg"
-const PROFILE = "user://combat_043.cfg"
+const PREVIOUS = "user://combat_043.cfg"
+const PROFILE = "user://combat_050.cfg"
 const REPLACED = ["blind","length","period","patrol_period"]
 const LIMITS = {
 	"health":[1,9999], "power":[1,999], "blind":[0,29], "length":[1,30],
@@ -11,9 +12,22 @@ const LIMITS = {
 	"enemy_min":[1,30], "enemy_max":[1,30], "enemy_width":[1,9],
 	"charge_time":[1,100], "warning_time":[1,100],
 	"radius":[0,30], "sight":[0,50], "leash":[0,50], "period":[1,50],
-	"patrol_period":[1,50], "search_time":[1,50], "capacity":[0,100], "seed":[1,2147483646]
+	"patrol_period":[1,50], "search_time":[1,50], "capacity":[0,100], "seed":[1,2147483646],
+	"hunt_max":[1,9999],"hunt_step":[0,999],"hunt_kill":[0,999],"hunt_goal":[1,999],
+	"hunt_prep":[1,999],"hunt_duration":[1,999],"hunt_rest":[1,999],"hunt_cool":[1,999],
+	"hunt_period":[1,50],"hunt_warning":[1,100],"bonus_base":[0,999],
+	"kills_1":[1,999],"kills_2":[2,999],"kills_3":[3,999],
+	"gold_1":[0,999],"gold_2":[0,999],"gold_3":[0,999],
+	"spawn_distance":[1,999],"spawn_cap":[1,100],"wild_cap":[1,100],
+	"spawn_interval":[1,999],"wild_interval":[1,999],
+	"spawn_min":[1,100],"spawn_max":[1,100],"wild_min":[1,100],"wild_max":[1,100]
 }
-const FLAGS = ["patrol","limited","occlusion","attacks","charging","movement","collision","infinite_energy"]
+const FLAGS = ["patrol","limited","occlusion","attacks","charging","movement","collision","infinite_energy",
+	"hunt_enabled","hunt_charge","hunt_vision","hunt_limit","hunt_bonus","spawn_enabled"]
+
+static func valid(r):
+	return (r.enemy_min<=r.enemy_max and r.spawn_min<=r.spawn_max and r.wild_min<=r.wild_max
+		and r.kills_1<r.kills_2 and r.kills_2<r.kills_3)
 
 static func bounded(key,value):
 	var limits = LIMITS[key]
@@ -31,13 +45,17 @@ static func defaults():
 	rules.initial_energy = mini(rules.initial_energy,rules.max_energy)
 	rules.enemy_max = maxi(rules.enemy_max,rules.enemy_min)
 	for key in FLAGS:
-		rules[key] = key!="infinite_energy"
+		rules[key] = config.get_value("combat",key,key not in ["infinite_energy","hunt_charge"])
 	for key in config.get_section_keys("growth"):
 		rules[key] = clampi(config.get_value("growth",key),0 if key in ["xp_step","kill_xp","drop"] else 1,999)
+	rules.spawn_max = maxi(rules.spawn_min,rules.spawn_max)
+	rules.wild_max = maxi(rules.wild_min,rules.wild_max)
+	rules.kills_2 = mini(998,mini(rules.kills_2,rules.kills_3-1))
+	rules.kills_1 = mini(rules.kills_1,rules.kills_2-1)
 	return rules
 
 static func save_profile(s,path=PROFILE):
-	if path==LEGACY:
+	if path in [LEGACY,PREVIOUS]:
 		return false
 	var config = ConfigFile.new()
 	for key in LIMITS.keys()+FLAGS:
@@ -45,16 +63,16 @@ static func save_profile(s,path=PROFILE):
 	config.set_value("combat","invincible",s.invincible)
 	return config.save(path)==OK
 
-static func read_profile(path=PROFILE,legacy_path=LEGACY):
+static func read_profile(path=PROFILE,legacy_path=LEGACY,previous_path=PREVIOUS):
 	var legacy = not FileAccess.file_exists(path)
 	if legacy:
-		path = legacy_path
+		path = previous_path if path==PROFILE and FileAccess.file_exists(previous_path) else legacy_path
 	var config = ConfigFile.new()
 	if config.load(path)!=OK or not config.has_section("combat"):
 		return {}
 	var rules = defaults()
 	for key in LIMITS:
-		if legacy and key in REPLACED:
+		if path==legacy_path and key in REPLACED:
 			continue
 		var value = config.get_value("combat",key,rules[key])
 		if typeof(value)!=TYPE_INT:
@@ -65,7 +83,7 @@ static func read_profile(path=PROFILE,legacy_path=LEGACY):
 		if typeof(value)!=TYPE_BOOL:
 			return {}
 		rules[key] = value
-	if rules.enemy_min>rules.enemy_max:
+	if not valid(rules):
 		return {}
 	rules.initial_energy = mini(rules.initial_energy,rules.max_energy)
 	return {"legacy":legacy,"rules":rules,"invincible":config.get_value("combat","invincible",false)==true}
