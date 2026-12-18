@@ -1,9 +1,9 @@
 # 项目结构与约束
 
-## game/ v0.4.0 普通版
+## game/ v0.4.1 普通版
 
 - 本节覆盖下方旧版实现描述。普通版不读取 shared/。core/settings.gd 载入 balance.cfg，约束数值并独立读写 user://combat_04.cfg。core/run.gd 只在重开时应用整份预设。配置中 blind 和 length 独立，界面换算最近与最远格。地图从 ruins.txt 读取 30×21，v 为紫晶，墙线 61×43，ui/arena.gd 每格 30 像素，全图可见。
-- core/navigation.gd 统一地格距离、连通区、视线与寻路。core/pursuit.gd 的 create 创建每只怪的巡逻表和初始行动进度，advance 只随有效行动执行，依次观察、处理原锁定或准备攻击、移动和搜索计时。core/forward.gd 的 rays 由玩家、怪物、预览共用。锁定格直接存入敌人字典，释放时不重算。
+- core/navigation.gd 统一地格距离、连通区、视线与寻路。core/pursuit.gd 的 create 创建每只怪的巡逻表和初始行动进度，advance 只随有效行动执行，依次观察、处理原锁定或准备攻击、移动和搜索计时。run.resolve 记录本次起点，成功进格后传给 weapon.on_move。Q 使用当前格预览下次同向移动，实际结算与预览共用 cells_from。core/forward.gd 的 rays 由玩家、怪物、预览共用。锁定格直接存入敌人字典，释放时不重算。
 - core/damage.gd 生成 state.coins，core/growth.gd 进格先加 state.gold 再收豆。怪物全部字段、规则和资源置于 state，history 深复制。巡逻选点与奖励独立使用 random.gd。预览走副本，不改游戏随机种子。
 - ui/lab.gd 处理调试页、角色选择和参数存取，ui/overlay.gd 在输入后刷新范围，绘制只读取。选中用 id 查找，禁止在回溯后复用旧怪物引用。game/tests/play.gd 为默认配置的固定按键清场回放。
 

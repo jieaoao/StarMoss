@@ -46,7 +46,7 @@ func tap(id):
 func test():
 	game = Main.new()
 	root.add_child(game)
-	await capture("v04_start")
+	await capture("v041_start")
 	var run = game.run
 	var original = run.state.duplicate(true)
 	press(KEY_DOWN)
@@ -57,12 +57,12 @@ func test():
 	check(run.state.turn == 1,"paused")
 	press(KEY_E)
 	press(KEY_Q)
-	await capture("v04_preview")
+	await capture("v041_preview")
 	check(game.intents and game.ranges,"previews")
 	click(Vector2(1080,440))
 	check(run.state == original,"click undo")
 	press(KEY_F2)
-	await capture("v04_debug")
+	await capture("v041_debug")
 	press(KEY_D)
 	check(run.state == original,"debug pauses")
 	await tap("power+")
@@ -76,7 +76,7 @@ func test():
 	check(run.state.foes.size()==15 and run.state.gold==10,"clear and grant")
 	await tap("tab1")
 	await tap("charge_time-")
-	await capture("v04_enemy")
+	await capture("v041_enemy")
 	check(run.state.rules.charge_time==3,"enemy setting")
 	game.lab.profile_path = "user://ui_test_only.cfg"
 	await tap("save")
@@ -91,11 +91,11 @@ func test():
 	for k in game.lab.LAYERS:
 		if not game.lab.layers.get(k,false):
 			await tap("view_"+k)
-	await capture("v04_layers")
+	await capture("v041_layers")
 	press(KEY_ESCAPE)
 	var f = run.state.foes[0]
 	click(game.cell(f.pos))
-	await capture("v04_selected")
+	await capture("v041_selected")
 	check(game.lab.focus(run.state)==f and game.markings[0][0]==f.area,"selection")
 	for y in run.state.map.size():
 		for x in run.state.map[y].length():
@@ -112,7 +112,7 @@ func test():
 	run.start(["PE"],run.state.rules)
 	run.state.player.hp = 1
 	press(KEY_RIGHT)
-	await capture("v04_death")
+	await capture("v041_death")
 	check(game.overlay == "dead","death menu")
 	press(KEY_Z)
 	check(game.overlay == "" and run.state.player.hp == 1,"revive")
@@ -129,7 +129,7 @@ func test():
 		press(code)
 	var snapshot = run.state.duplicate(true)
 	await create_timer(0.6).timeout
-	await capture("v04_lock")
+	await capture("v041_lock")
 	check(snapshot==run.state and snapshot.foes[0].warning==1,"lock pause")
 	press(KEY_DOWN)
 	check(run.state.player.hp==100,"dodge")
@@ -137,17 +137,22 @@ func test():
 	check(run.state==snapshot,"undo lock")
 	press(KEY_R)
 	press(KEY_ENTER)
+	press(KEY_Q)
 	for i in 4:
+		var preview = game.markings[4][0]
 		press(KEY_UP)
+		check(run.events.any(func(e): return e.type=="attack" and e.cells==preview),"Q before stepping")
+		check(run.state.foes[11].hp==[30,30,20,10][i],"opening hits")
+	press(KEY_Q)
 	await create_timer(0.6).timeout
-	await capture("v04_lane")
+	await capture("v041_lane")
 	click(game.cell(Vector2i(14,13)))
 	press(KEY_F2)
 	await tap("tab3")
 	await tap("view_visible")
 	await tap("view_attack")
 	press(KEY_ESCAPE)
-	await capture("v04_inspect")
+	await capture("v041_inspect")
 	click(game.cell(run.state.player.pos))
 	check(run.state.foes.any(func(a): return a.warning==1),"default lock")
 	press(KEY_LEFT)
@@ -165,13 +170,13 @@ func test():
 	press(KEY_UP)
 	var leveled = run.state.duplicate(true)
 	check(game.overlay=="" and leveled.growth.level==2 and run.history.frames.size()==2,"passive level")
-	await capture("v04_level")
+	await capture("v041_level")
 	click(Vector2(1100,544))
 	check(game.overlay=="reward","open reward")
 	press(KEY_1)
 	press(KEY_RIGHT)
 	press(KEY_Z)
-	await capture("v04_reward")
+	await capture("v041_reward")
 	check(run.state==leveled and run.history.frames.size()==2,"preview quiet")
 	press(KEY_ESCAPE)
 	press(KEY_U)
@@ -184,12 +189,12 @@ func test():
 	check(run.state==leveled,"same choices")
 	press(KEY_F2)
 	await tap("tab0")
-	await capture("v04_growth_debug")
+	await capture("v041_growth_debug")
 	await tap("xp")
 	press(KEY_ESCAPE)
 	check(run.history.frames.size()==2 and run.state.growth.pending.size()==3,"debug grant")
 	press(KEY_U)
-	await capture("v04_stack")
+	await capture("v041_stack")
 	click(Vector2(565,364))
 	var key = run.state.growth.pending[0][1]
 	var prior = run.state.rules[key]
@@ -202,7 +207,7 @@ func test():
 	press(KEY_ENTER)
 	check(game.overlay=="" and run.state.growth.pending.size()==1,"keyboard confirm")
 	press(KEY_TAB)
-	await capture("v04_stats")
+	await capture("v041_stats")
 	check(game.overlay=="stats","stats")
 	press(KEY_TAB)
 	check(game.overlay=="","close stats")
@@ -224,7 +229,7 @@ func test():
 		if run.state.player.hp==0:
 			break
 	await create_timer(0.6).timeout
-	await capture("v04_clear")
+	await capture("v041_clear")
 	check(run.state.foes.is_empty() and run.state.player.hp>0,"keyboard clear")
 	press(KEY_Z)
 	check(run.state.foes.size()==1,"undo victory")

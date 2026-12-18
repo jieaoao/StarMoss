@@ -73,7 +73,8 @@ func resolve(dir: Vector2i):
 	events.clear()
 	state.turn += 1
 	var hero = state.player
-	var dest = hero.pos + dir
+	var origin = hero.pos
+	var dest = origin + dir
 	var foe = foe_at(dest)
 	var contacted = -1
 	if foe:
@@ -83,7 +84,7 @@ func resolve(dir: Vector2i):
 		hero.pos = dest
 		hero.dir = dir
 		Growth.collect(state,events)
-		weapon.on_move(self, dir)
+		weapon.on_move(self, dir, origin)
 	Pursuit.advance(self, contacted)
 	Growth.settle(state,events)
 	summarize(contacted != -1)

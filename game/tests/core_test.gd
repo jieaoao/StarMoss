@@ -158,7 +158,7 @@ func test_growth():
 	setup("Po.EE",{"pierce":1,"kill_xp":3,"enemy_health":1,"first_xp":2,"xp_step":0})
 	run.act(R)
 	check(run.state.kills==2 and run.state.growth.level==4 and run.state.growth.xp==1,"piercing multi kill")
-	setup("P.E",{"period":1,"health":1,"first_xp":1,"enemy_health":1})
+	setup("P.E",{"period":1,"health":1,"first_xp":1,"enemy_health":1,"blind":2})
 	run.act(R)
 	check(run.state.player.hp==0 and run.state.growth.level==2 and not run.claim(0),"cannot claim when dead")
 	check(run.rewind() and run.state.growth.pending.is_empty(),"undo simultaneous death and reward")
@@ -258,7 +258,7 @@ func test_ai():
 	check(run.debug_edit("occlusion") and not run.rewind(),"toggle barrier")
 	run.act(L)
 	check(f.mode=="alert","disable wall vision")
-	setup("P.....E",{"sight":2,"length":4,"interval":10})
+	setup("P.....E",{"sight":2,"length":5,"interval":10})
 	s = run.state
 	f = s.foes[0]
 	run.act(R)
@@ -315,7 +315,7 @@ func test_ai():
 	setup("P.E",{"charge_time":1})
 	run.act(R)
 	run.act(R)
-	check(run.state.player.hp==92 and run.state.foes[0].hp==22,"collision replaces strike")
+	check(run.state.player.hp==92 and run.state.foes[0].hp==12,"collision replaces strike")
 	setup("P.E",{"enemy_min":2,"charge_time":1,"movement":false})
 	run.act(R)
 	f = run.state.foes[0]
@@ -324,10 +324,37 @@ func test_ai():
 	check(f.warning and f.locked.has(Vector2i.ZERO) and not f.locked.has(R),"adjustable enemy blind")
 
 func test_combat():
+	for dir in run.DIRS:
+		for dist in [2,3,4,5]:
+			setup("P",{"movement":false})
+			var rows = []
+			for i in 11:
+				rows.append("...........")
+			rows[5] = ".....P....."
+			run.start(rows,run.state.rules)
+			var origin = run.state.player.pos
+			run.spawn(origin+dir*dist)
+			var preview = run.weapon.cells(run,dir)
+			var before = run.state.duplicate(true)
+			check(run.act(dir) and run.state.player.pos==origin+dir,"move first")
+			check(run.state.foes[0].hp==(20 if dist<=4 else 30),"pre-move range %s %d"%[dir,dist])
+			check(run.events[0].cells==preview and preview[0]==origin+2*dir and preview.back()==origin+mini(dist,4)*dir,"preview matches hit cells")
+			var after = run.state.duplicate(true)
+			check(run.rewind() and run.state==before and run.act(dir) and run.state==after,"replay attack")
+	setup("PEE",{"movement":false})
+	run.act(R)
+	check(run.state.foes[1].hp==30 and not run.events.any(func(e): return e.type=="attack"),"no shot on failed bump")
+	setup("PEE",{"movement":false,"enemy_health":8})
+	run.act(R)
+	check(run.state.kills==2 and run.state.player.pos==R,"ram kill then fire from origin")
+	setup("P...",{"movement":false,"width":3})
+	run.start(["P...","..E."],run.state.rules,["+-+-+-+-+","|. . . .|","+-+ + + +","|. . . .|","+-+-+-+-+"])
+	run.act(R)
+	check(run.state.foes[0].hp==30,"wide side lane blocked at origin")
 	setup("P.EEEE",{"movement":false})
 	run.act(R)
 	var s = run.state
-	check(s.foes[0].hp==30 and s.foes[1].hp==20 and s.foes[2].hp==30,"skip blind first valid only")
+	check(s.foes[0].hp==20 and s.foes[1].hp==30 and s.foes[2].hp==30,"second tile is first valid target")
 	setup("P...E",{"interval":2,"movement":false})
 	run.act(R)
 	run.act(R)
@@ -339,7 +366,7 @@ func test_combat():
 	run.act(R)
 	run.finish()
 	check(not run.rewind() and run.state.ended,"finish locks")
-	setup("P.E",{"period":1,"enemy_health":8})
+	setup("P.E",{"period":1,"enemy_health":8,"blind":2})
 	run.act(R)
 	check(run.state.player.hp==92 and run.state.coins[2*R]==1,"enemy collision drop")
 	setup("P..E",{"enemy_health":10,"kill_xp":0})
