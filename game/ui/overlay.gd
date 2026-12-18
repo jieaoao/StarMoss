@@ -1,0 +1,83 @@
+extends RefCounted
+
+const AI = preload("res://core/pursuit.gd")
+const Nav = preload("res://core/navigation.gd")
+
+# Only recompute debug geometry on input, never in animation frames.
+static func refresh(ui):
+	var run = ui.run
+	var s = run.state
+	var v = ui.lab.layers
+	ui.markings.clear()
+	var reach = {}
+	var seen = {}
+	var home = {}
+	var attacks = {}
+	var boundary = {}
+	var routes = []
+	var warnings = {}
+	for f in s.foes:
+		if v.warning:
+			for p in f.locked:
+				warnings[p] = true
+		if ui.lab.target not in [-1,f.id]:
+			continue
+		if v.get("area"):
+			home.merge(f.area)
+		if v.get("route") and s.rules.movement:
+			routes.append([f.pos]+AI.route(run,f))
+		if v.get("attack") and s.rules.attacks:
+			for d in run.DIRS:
+				for p in AI.attack_area(run,f,d):
+					attacks[p] = true
+		if v.get("sight") or v.get("visible") or v.get("leash"):
+			for y in s.map.size():
+				for x in s.map[y].length():
+					var p = Vector2i(x,y)
+					if v.get("sight") and Nav.in_range(s,f,p):
+						reach[p] = true
+					if v.get("visible") and Nav.visible(run,f,p):
+						seen[p] = true
+					if v.get("leash") and s.rules.limited and Nav.within_home(s,f,p):
+						for d in run.DIRS:
+							if not Nav.within_home(s,f,p+d):
+								boundary[[p,d]] = true
+	var player = run.weapon.cells(run,s.player.dir) if ui.ranges and not s.player.cooldown else []
+	ui.markings = [[home,"358fff52"],[reach,"f9cf423a"],[seen,"82ef9e63"],[attacks,"ff8a317a"],[player,"60edd375"],[warnings,"ff224dbb"],routes,boundary]
+
+static func draw(ui):
+	var data = ui.markings
+	if data.is_empty():
+		return
+	for i in 6:
+		for p in data[i][0]:
+			var box = Rect2(ui.cell(p)-Vector2(13,13),Vector2(26,26))
+			ui.draw_rect(box,Color(data[i][1]))
+			if i>=4:
+				ui.draw_rect(box,Color("ff9aaa" if i==5 else "60edd3"),false,2)
+	for route in data[6]:
+		for i in range(1,route.size()):
+			ui.draw_dashed_line(ui.cell(route[i-1]),ui.cell(route[i]),Color(ui.WHITE),2,5)
+	for edge in data[7]:
+		var d = Vector2(edge[1])
+		var start = ui.cell(edge[0])+d*12
+		ui.draw_line(start-d.orthogonal()*12,start+d.orthogonal()*12,Color("bec7d9"),2)
+
+static func labels(ui):
+	var moving = {}
+	for e in ui.prediction:
+		if e.type=="pursue" and ui.lab.target in [-1,e.id]:
+			moving[e.id] = true
+			var along = Vector2(e.to-e.from)
+			var side = along.orthogonal()
+			var pt = ui.cell(e.from)+along*24
+			ui.draw_colored_polygon([pt,pt-along*10+side*5,pt-along*10-side*5],Color(ui.GOLD))
+	for f in ui.run.state.foes:
+		if ui.lab.target not in [-1,f.id]:
+			continue
+		var p = ui.cell(f.pos)
+		if ui.intents and not moving.has(f.id):
+			ui.draw_circle(p+Vector2(-10,8),3,Color(ui.GOLD))
+		if ui.lab.layers.get("mode"):
+			ui.rect(p.x-16,p.y-31,32,16,ui.INK)
+			ui.center(p.x,p.y-17,AI.MODES[f.mode],13,ui.WHITE)

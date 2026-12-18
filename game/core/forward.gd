@@ -3,13 +3,17 @@ extends RefCounted
 const Damage = preload("res://core/damage.gd")
 
 func cells(run, dir: Vector2i) -> Array:
-	var s = run.state
+	var r = run.state.rules
+	return rays(run,run.state.player.pos,dir,r.blind+1,r.blind+r.length,r.width,r.pierce)
+
+# Both weapon previews and actual attacks trace the same wall edges.
+static func rays(run, start, dir, near_dist, far_dist, width, pierce = -1):
 	var result = []
 	var side = Vector2i(-dir.y, dir.x)
-	var half = int(s.rules.width / 2.0)
+	var half = int(width / 2.0)
 	for offset in range(-half, half + 1):
-		var remaining = s.rules.pierce + 1
-		var origin = s.player.pos
+		var remaining = pierce + 1
+		var origin = start
 		var lateral = side * signi(offset)
 		var blocked = false
 		for i in absi(offset):
@@ -19,12 +23,14 @@ func cells(run, dir: Vector2i) -> Array:
 			origin += lateral
 		if blocked:
 			continue
-		for step in range(1, s.rules.reach + 1):
+		for step in range(1, far_dist + 1):
 			var point = origin + dir * step
 			if not run.can_cross(point-dir,point):
 				break
+			if step < near_dist:
+				continue
 			result.append(point)
-			if run.foe_at(point):
+			if pierce >= 0 and run.foe_at(point):
 				remaining -= 1
 				if remaining <= 0:
 					break

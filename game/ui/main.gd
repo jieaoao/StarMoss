@@ -3,7 +3,7 @@ extends "res://ui/hud.gd"
 const RunModel = preload("res://core/run.gd")
 const Arena = preload("res://ui/arena.gd")
 const Audio = preload("res://ui/audio.gd")
-const ORIGIN = Vector2(40,88)
+const ORIGIN = Vector2(28,88)
 const DIRECTIONS = {
 	KEY_UP:Vector2i.UP, KEY_W:Vector2i.UP, KEY_LEFT:Vector2i.LEFT, KEY_A:Vector2i.LEFT,
 	KEY_DOWN:Vector2i.DOWN, KEY_S:Vector2i.DOWN, KEY_RIGHT:Vector2i.RIGHT, KEY_D:Vector2i.RIGHT
@@ -23,6 +23,7 @@ func _ready():
 	arena.show_behind_parent = true
 	add_child(arena)
 	add_child(audio)
+	refresh()
 	get_window().min_size = Vector2i(800,500)
 	mouse_default_cursor_shape = Control.CURSOR_ARROW
 	# Fit small laptop displays without hiding the bottom controls.
@@ -52,7 +53,14 @@ func _input(event):
 			mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if id != "" else Control.CURSOR_ARROW
 			queue_redraw()
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		command(zone_at(event.position))
+		var id = zone_at(event.position)
+		if overlay=="" and id=="":
+			var pos = Vector2i(((event.position-ORIGIN)/Arena.TILE).floor())
+			var f = run.foe_at(pos)
+			lab.target = f.id if f and f.id!=lab.target else -1
+			refresh()
+		else:
+			command(id)
 	elif event is InputEventKey and event.pressed and not event.echo and not event.is_command_or_control_pressed() and not event.alt_pressed:
 		var code = event.keycode
 		if overlay == "" and code in DIRECTIONS:
@@ -81,7 +89,7 @@ func _input(event):
 func command(id):
 	if id == "":
 		return
-	if overlay == "" and id not in ["stats","debug","reward","audio","undo","reset","range","intent","cancel"]:
+	if overlay == "" and id not in ["unselect","stats","debug","reward","audio","undo","reset","range","intent","cancel"]:
 		return
 	if overlay == "stats" and id not in ["stats","cancel"]:
 		return
@@ -96,6 +104,8 @@ func command(id):
 	if overlay == "debug" and id in ["undo","reset","again","audio","reward","stats"]:
 		return
 	match id:
+		"unselect":
+			lab.target = -1
 		"stats":
 			overlay = "" if overlay=="stats" else "stats"
 		"reward":
@@ -113,6 +123,7 @@ func command(id):
 			overlay = ""
 		"debug":
 			overlay = "" if overlay=="debug" else "debug"
+			animate("","")
 		"undo":
 			if run.rewind():
 				overlay = ""
@@ -123,6 +134,7 @@ func command(id):
 		"again":
 			if overlay in ["ended","reset"]:
 				run.reset()
+				lab.target = -1
 				arena.queue_redraw()
 				overlay = ""
 				animate("","")
@@ -139,15 +151,18 @@ func command(id):
 			animate("","当前朝向射程" if ranges else "")
 		"intent":
 			intents = not intents
-			animate("","假设原地不动 · 圆点表示等待" if intents else "")
+			animate("","假设原地不动 · 圆点表示不移动" if intents else "")
 		_:
 			if overlay == "debug":
-				var changed = run.debug_edit(id) if id in ["spawn","invincible","xp"] else run.debug_edit(id.left(-1),1 if id.ends_with("+") else -1)
-				animate("","调试已生效" if changed else "已达到限制或没有空位")
+				animate("",lab.edit(run,id,Input.is_key_pressed(KEY_SHIFT)))
+				arena.queue_redraw()
 	refresh()
 
 func refresh():
+	if not lab.focus(run.state):
+		lab.target = -1
 	prediction = run.forecast() if intents else []
+	Overlay.refresh(self)
 	queue_redraw()
 
 func step(dir):
@@ -186,7 +201,7 @@ func animate(cue, message):
 	queue_redraw()
 
 func cell(pos):
-	return ORIGIN + Vector2(pos)*42 + Vector2(21,21)
+	return ORIGIN + Vector2(pos)*Arena.TILE + Vector2(15,15)
 
 func location(actor):
 	if effect in ["move","hit","kill","hurt"] and age < 0.1 and old_positions.has(actor.id):
@@ -198,55 +213,46 @@ func _draw():
 		return
 	var s = run.state
 	var hero = s.player
-	for pos in s.beans:
-		var point = cell(pos)
-		if s.beans[pos] == "h":
-			Art.stamp(self,Art.HEART,point-Vector2(10,8),2)
-		else:
-			rect(point.x-4,point.y-4,8,8,GOLD)
-			rect(point.x-3,point.y-3,3,3,"fff5cd")
-	if ranges and hero.cooldown == 0:
-		for pos in run.weapon.cells(run,hero.dir):
-			draw_rect(Rect2(cell(pos)-Vector2(19,19),Vector2(38,38)),Color("64ead438"))
-			draw_rect(Rect2(cell(pos)-Vector2(19,19),Vector2(38,38)),Color("4eb5b0"),1)
+	Overlay.draw(self)
+	draw_items(s)
 	if age < 0.23 and effect in ["move","hit","kill","hurt"]:
 		for e in run.events:
 			if e.type == "attack":
 				for p in e.cells:
-					var v = Vector2(hero.dir)*21
+					var v = Vector2(hero.dir)*15
 					var c = Color(TEAL,1.0-age/0.23)
-					draw_line(cell(p)-v,cell(p)+v,Color(TEAL,c.a*0.25),16)
-					draw_line(cell(p)-v,cell(p)+v,c,5)
+					draw_line(cell(p)-v,cell(p)+v,Color(TEAL,c.a*0.25),12)
+					draw_line(cell(p)-v,cell(p)+v,c,4)
+			elif e.type == "strike":
+				for p in e.cells:
+					draw_rect(Rect2(cell(p)-Vector2(12,12),Vector2(24,24)),Color(RED,0.7-age*3))
 	for foe in s.foes:
 		var pt = location(foe)
-		Art.glow(self,pt,35,"f850611e")
-		draw_rect(Rect2(pt+Vector2(-14,12),Vector2(28,5)),Color("0c1322"))
-		Art.stamp(self,Art.BEAST,pt-Vector2(16,16),2)
-		rect(pt.x-14,pt.y-20,28,6,"0b1120")
-		rect(pt.x-13,pt.y-19,round(26*foe.hp/float(s.rules.enemy_health)),4,RED)
-		if s.rules.enemy_health == 2:
-			rect(pt.x,pt.y-19,1,4,INK)
-		if intents and foe.wait > 1:
-			draw_circle(pt+Vector2(0,17),3,Color(GOLD))
-	if intents:
-		for e in prediction:
-			if e.type == "pursue":
-				var along = Vector2(e.to-e.from)
-				var side = along.orthogonal()
-				var pt = cell(e.from)+along*30
-				draw_colored_polygon([pt,pt-along*11+side*7,pt-along*11-side*7],Color(RED))
+		sprite(Art.BEAST,pt)
+		rect(pt.x-11,pt.y-14,22,4,INK)
+		rect(pt.x-10,pt.y-13,round(20*foe.hp/float(s.rules.enemy_health)),2,RED)
+		if lab.layers.charge and s.rules.attacks and foe.last!=null:
+			rect(pt.x-11,pt.y-11,22,4,INK)
+			rect(pt.x-10,pt.y-10,round(20*foe.charge/float(s.rules.charge_time)),2,GOLD)
+		if foe.mode=="alert" or (foe.warning and lab.layers.warning):
+			rect(pt.x+6,pt.y-15,10,16,"ac2946" if foe.warning else "c97321")
+			center(pt.x+11,pt.y-2,str(foe.warning) if foe.warning else "!",14,WHITE,true)
+		if lab.target==foe.id:
+			draw_rect(Rect2(pt-Vector2(14,14),Vector2(28,28)),Color(TEAL),false,2)
 	var at = location(hero)
-	Art.glow(self,at,58,"ffbe3f34")
-	draw_rect(Rect2(at-Vector2(19,19),Vector2(38,38)),Color("ffc43528"))
-	draw_rect(Rect2(at-Vector2(19,19),Vector2(38,38)),Color("edbd4877"),2)
-	Art.stamp(self,Art.HERO,at-Vector2(16,16),2,null,hero.dir==Vector2i.LEFT)
-	for i in 4:
-		rect(at.x-7+i*2,at.y-30+i*2,14-i*4,2,GOLD)
+	Art.glow(self,at,32,"ffbe3f34")
+	var threatened = lab.layers.warning and s.foes.any(func(f): return hero.pos in f.locked)
+	draw_rect(Rect2(at-Vector2(13,13),Vector2(26,26)),Color("ff274f" if threatened else GOLD),false,3 if threatened else 2)
+	sprite(Art.HERO,at,hero.dir==Vector2i.LEFT)
+	var d = Vector2(hero.dir)
+	var side = d.orthogonal()
+	draw_colored_polygon([at+d*19,at+d*12+side*5,at+d*12-side*5],Color(GOLD))
+	Overlay.labels(self)
 	draw_effects()
 	draw_hud()
 	if hint and age < 1.1 and overlay in ["","debug"]:
 		var x = 640 if overlay else 481
-		var y = 707 if overlay else 656
+		var y = 698 if overlay else 657
 		panel(x-155,y,310,40,INK,RIM)
 		center(x,y+26,hint,16,TEAL)
 
@@ -255,7 +261,7 @@ func draw_effects():
 		return
 	var alpha = 1.0 - age/0.46
 	if effect in ["hurt","rewind"]:
-		draw_rect(Rect2(ORIGIN,Vector2(882,630)),Color(RED if effect=="hurt" else TEAL,alpha*0.18))
+		draw_rect(Rect2(ORIGIN,Vector2(900,630)),Color(RED if effect=="hurt" else TEAL,alpha*0.18))
 	if effect not in ["move","hit","kill","hurt"]:
 		return
 	for e in run.events:
@@ -266,3 +272,35 @@ func draw_effects():
 			for i in 8:
 				var spot = cell(e.pos)+Vector2.from_angle(i*PI/4)*(7+age*54)
 				rect(spot.x,spot.y,5,5,Color(GOLD,alpha))
+
+const Overlay = preload("res://ui/overlay.gd")
+var markings = []
+
+func sprite(art,pt,flip=false):
+	draw_set_transform(pt,0,Vector2(0.75,0.75))
+	Art.stamp(self,art,Vector2(-16,-16),2,null,flip)
+	draw_set_transform(Vector2.ZERO)
+
+func draw_items(s):
+	for pos in s.beans:
+		var p = cell(pos)
+		if s.coins.has(pos):
+			p.x -= 5
+		match s.beans[pos]:
+			"h":
+				Art.stamp(self,Art.HEART,p-Vector2(5,4),1)
+			"v":
+				draw_colored_polygon([p+Vector2.UP*9,p+Vector2.RIGHT*6,p+Vector2.DOWN*9,p+Vector2.LEFT*6],Color("b978ff"))
+				rect(p.x-2,p.y-4,3,6,"efdfff")
+			"o":
+				rect(p.x-3,p.y-3,6,6,"75d9ff")
+				rect(p.x-2,p.y-2,2,2,"e5fcff")
+	for pos in s.coins:
+		var p = cell(pos)
+		if s.beans.has(pos):
+			p.x += 6
+		draw_circle(p,6,Color("b77919"))
+		draw_circle(p,5,Color(GOLD))
+		rect(p.x-1,p.y-3,2,6,"ba7813")
+		if s.coins[pos]>1:
+			center(p.x,p.y+12,str(s.coins[pos]),13,WHITE,true)

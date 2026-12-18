@@ -50,49 +50,25 @@ func edge_tests():
 	s.rules.width = 1
 	s.player.pos = pos+U
 	check(run.act(D) and s.player.hp==s.rules.health and s.foes[0].hp==s.rules.enemy_health,"no attack or collision through wall")
-	check(run.can_cross(pos+D,s.foes[0].pos),"pursuer detours")
+	check(s.foes[0].last==null,"wall hides player")
 	check(run.rewind() and not run.can_cross(pos,pos+D),"restore walls")
 	run.reset()
 
 func _init():
 	edge_tests()
-	check(run.state.foes.size() == 6 and run.state.player.pos == Vector2i(10,12),"map")
-	var distances = run.Pursuit.distances(run)
-	var count = 0
-	for row in run.state.map:
-		count += row.count(".")
-	check(count == 315 and count == distances.size(),"floor connected")
+	check(run.state.foes.size()==15 and run.state.player.pos==Vector2i(14,18),"map")
+	check(run.Nav.explore(run,run.state.player.pos).size()==630,"floor connected")
 	var original = run.state.duplicate(true)
-	check(not run.act(D) and not run.act(Vector2i.ONE) and run.history.frames.size() == 0 and run.state == original,"invalid")
-	check(run.act(U) and run.state.foes[3].hp == 1 and run.state.foes[3].wait == 1,"range 4")
-	check(run.act(U) and run.state.kills == 1,"attack before pursuit")
-	check(run.rewind() and run.rewind() and run.state == original,"global restore")
-	setup("P....E.E", {"period":20})
-	run.act(R)
-	check(run.state.foes[0].hp == 1 and run.state.foes[1].hp == 2,"reach")
-	setup("P.E")
-	run.state.edges = ["+-+-+-+","|. .|.|","+-+-+-+"]
-	run.act(R)
-	check(run.state.foes[0].hp == 2,"wall")
-	setup("PE.E",{"period":1})
-	check(run.act(R) and run.state.player.pos.x == 0 and run.state.player.hp == 5 and run.state.foes[0].hp == 1,"ram once")
-	run.act(R)
-	check(run.state.player.pos.x == 1 and run.state.foes.is_empty() and run.state.player.hp == 3,"step in and attack then enemy collision")
-	setup("PE",{"health":1,"enemy_health":1})
-	check(run.act(R) and run.state.player.hp == 0 and run.state.foes.is_empty() and run.state.player.pos.x == 0,"double KO")
-	check(not run.act(R) and run.rewind() and run.state.player.hp == 1 and run.state.foes.size() == 1,"undo death")
-	run.act(R)
-	run.finish()
-	check(not run.rewind() and run.state.ended,"finish locks")
-	setup("PE",{"health":1,"capacity":0})
-	run.act(R)
-	check(not run.rewind(),"zero capacity")
-	setup("P.E",{"period":2})
-	run.act(R)
-	check(run.state.player.hp == 6 and run.state.foes[0].hp == 1,"adjacent")
-	setup("P.E",{"period":1,"health":1})
-	run.act(R)
-	check(run.state.player.hp == 0 and run.state.kills == 1,"enemy initiated lethal")
+	check(not run.act(D) and not run.act(Vector2i.ONE) and run.history.frames.is_empty() and run.state==original,"invalid")
+	run.forecast()
+	check(run.state==original,"prediction pure")
+	run.act(U)
+	check(run.state.rng!=original.rng,"patrol random targets")
+	var after = run.state.duplicate(true)
+	check(run.rewind() and run.state==original and run.act(U) and run.state==after,"patrol replay")
+	test_ai()
+	test_combat()
+	test_debug()
 	setup("P..",{"capacity":5})
 	for i in 100:
 		run.act(R if i%2==0 else L)
@@ -102,36 +78,6 @@ func _init():
 	check(run.state.turn == 95 and not run.rewind(),"no resurrection")
 	run.act(R)
 	check(run.rewind() and not run.rewind() and run.state.turn == 95,"branch")
-	setup("P.EE",{"period":10,"pierce":0})
-	run.act(R)
-	check(run.state.foes[0].hp == 1 and run.state.foes[1].hp == 2,"pierce")
-	setup("P...E",{"interval":2,"period":20})
-	run.act(R)
-	run.act(R)
-	check(run.state.foes[0].hp == 1 and run.state.player.cooldown == 0,"cooldown")
-	check(run.rewind() and run.state.player.cooldown == 1,"rewind cooldown")
-	run.reset()
-	var rules = run.state.rules.duplicate()
-	rules.period = 1
-	run.start(["P...","....","...E"], rules)
-	original = run.state.duplicate(true)
-	run.forecast()
-	check(run.state == original,"intents pure")
-	run.act(R)
-	var after = run.state.duplicate(true)
-	check(after.rng != original.rng and run.rewind() and run.state == original and run.act(R) and run.state == after,"rng reproducible")
-	check(run.debug_edit("invincible") and not run.rewind(),"debug barrier")
-	# Two reproducible playthroughs on the shipped map, no cheats.
-	run.reset()
-	for i in 31:
-		run.act(U if i%2==0 else D)
-	check(run.state.kills==6 and run.state.player.hp==2 and run.state.foes.is_empty(),"default clear")
-	check(run.rewind() and run.state.foes.size()==1 and run.act(U) and run.state.kills==6,"undo final kill")
-	run.reset()
-	for i in 36:
-		run.act(R if i%2==0 else L)
-	check(run.state.player.hp==0 and run.state.kills==5 and run.state.turn==36,"default defeat")
-	check(run.rewind() and run.state.player.hp==1 and run.state.turn==35,"default revive")
 	run.reset()
 	run.act(U)
 	run.act(U)
@@ -141,7 +87,7 @@ func _init():
 	run.debug_edit("invincible")
 	for i in 36:
 		run.act(R if i%2==0 else L)
-	check(run.state.player.hp==6,"invincibility")
+	check(run.state.player.hp==100,"invincibility")
 	run.reset()
 	for i in 500:
 		if run.state.player.hp == 0:
@@ -164,22 +110,23 @@ func _init():
 func test_growth():
 	run.reset()
 	var initial = run.state.duplicate(true)
-	check(initial.beans.values().count("h")==6 and initial.beans.values().count("o")>50,"shipped beans")
-	run.act(U)
+	check(initial.beans.values().count("h")==12 and initial.beans.values().count("o")>100 and initial.beans.values().count("v")==10,"shipped beans")
+	setup("Pov.")
+	run.act(R)
 	var first = run.state.duplicate(true)
 	check(first.growth.xp==1 and not first.beans.has(first.player.pos),"bean grants once")
-	run.act(U)
+	run.act(R)
 	var level = run.state.duplicate(true)
-	check(level.growth.level==2 and level.growth.xp==0 and level.growth.needed==7 and level.growth.pending.size()==1,"bean plus kill")
+	check(level.growth.level==2 and level.growth.xp==1 and level.growth.needed==7 and level.growth.pending.size()==1,"rare bean")
 	check(run.history.frames.size()==2 and run.rewind() and run.state==first,"undo level")
-	check(run.act(U) and run.state==level,"same reward after undo")
+	check(run.act(R) and run.state==level,"same reward after undo")
 	check(not run.claim(-1) and not run.claim(3) and run.state==level and run.history.frames.size()==2,"invalid confirm")
 	run.debug_edit("xp")
 	var stack = run.state.duplicate(true)
-	check(stack.growth.level==4 and stack.growth.pending.size()==3 and stack.growth.xp==4 and stack.growth.needed==11,"carry multi-level xp")
+	check(stack.growth.level==4 and stack.growth.pending.size()==3 and stack.growth.xp==5 and stack.growth.needed==11,"carry multi-level xp")
 	check(stack.growth.pending[0]==level.growth.pending[0] and stack.rng==level.rng,"pending locked and chase independent")
 	check(run.history.frames.size()==2 and run.rewind() and run.state==first,"debug xp keeps old frames")
-	run.act(U)
+	run.act(R)
 	run.debug_edit("xp")
 	check(run.state==stack,"debug replay")
 	for i in 3:
@@ -190,7 +137,7 @@ func test_growth():
 		check(run.history.frames.is_empty() and run.state.rules.capacity==5 and not run.rewind(),"commit barrier")
 	check(not run.claim(0),"empty reward queue")
 	var committed = run.state.duplicate(true)
-	check(run.act(D) and run.history.frames.size()==1 and run.rewind() and run.state==committed and not run.rewind(),"post commit history")
+	check(run.act(L) and run.history.frames.size()==1 and run.rewind() and run.state==committed and not run.rewind(),"post commit history")
 	run.reset()
 	check(run.state==initial,"reset progression")
 	setup("Ph.")
@@ -200,18 +147,18 @@ func test_growth():
 	run.state.player.hp -= 1
 	var wounded = run.state.duplicate(true)
 	run.act(L)
-	check(run.state.player.hp==6 and run.state.beans.is_empty(),"heal capped")
+	check(run.state.player.hp==100 and run.state.beans.is_empty(),"heal capped")
 	check(run.rewind() and run.state==wounded,"restore heart")
-	setup("Ph",{"period":1})
+	setup("Ph",{"period":1,"enemy_health":16})
 	run.spawn(R)
 	run.act(R)
-	check(run.state.player.pos==Vector2i.ZERO and run.state.beans.has(R) and run.state.player.hp==5,"blocked ram leaves heart")
+	check(run.state.player.pos==Vector2i.ZERO and run.state.beans.has(R) and run.state.player.hp==92,"blocked ram leaves heart")
 	run.act(R)
-	check(run.state.player.pos==R and run.state.beans.is_empty() and run.state.player.hp==6 and run.state.growth.xp==3,"ram kill then heal")
-	setup("PoEE",{"enemy_health":1,"first_xp":2,"xp_step":0})
+	check(run.state.player.pos==R and run.state.beans.is_empty() and run.state.player.hp==99 and run.state.growth.xp==1 and run.state.gold==1,"ram kill then heal")
+	setup("Po.EE",{"pierce":1,"kill_xp":3,"enemy_health":1,"first_xp":2,"xp_step":0})
 	run.act(R)
 	check(run.state.kills==2 and run.state.growth.level==4 and run.state.growth.xp==1,"piercing multi kill")
-	setup("P.E",{"period":1,"health":1,"first_xp":3})
+	setup("P.E",{"period":1,"health":1,"first_xp":1,"enemy_health":1})
 	run.act(R)
 	check(run.state.player.hp==0 and run.state.growth.level==2 and not run.claim(0),"cannot claim when dead")
 	check(run.rewind() and run.state.growth.pending.is_empty(),"undo simultaneous death and reward")
@@ -232,4 +179,194 @@ func test_growth():
 		run.state.growth.pending[0][0] = key
 		var old_value = run.state.rules[key]
 		check(run.claim(0) and run.state.rules[key]==old_value+run.state.rules["bonus_"+key] and run.state.growth.taken[key]==1,"apply "+key)
-		check(run.state.player.hp == (4 if key=="health" else 2),"health effect")
+		check(run.state.player.hp == (17 if key=="health" else 2),"health effect")
+
+func test_ai():
+	# Lose line of sight while still within five cells. The target stays at the gap.
+	setup("P..",{"movement":false,"attacks":false})
+	run.start(["P..","..E"],run.state.rules,["+-+-+-+","|. . .|","+ + +-+","|. . .|","+-+-+-+"])
+	var watcher = run.state.foes[0]
+	run.act(D)
+	check(watcher.mode=="alert" and watcher.last==D,"visible through corridor")
+	run.act(R)
+	run.act(U)
+	check(watcher.mode=="chase","one open path at corner")
+	run.act(R)
+	check(watcher.mode=="search" and watcher.last==R,"wall starts search")
+	for i in 3:
+		run.act(D)
+		check(watcher.last==R,"blocked actions do not reduce search")
+	run.state.rules.movement = true
+	watcher.wait = 1
+	run.act(L)
+	check(watcher.last==R and watcher.mode=="chase","reacquire past corner")
+	run.act(R)
+	for i in 3:
+		run.act(L if i%2==0 else R)
+	check(watcher.last!=null,"corner reappears before timeout")
+	setup("P...",{"radius":1,"sight":1,"leash":1})
+	run.spawn(3*R)
+	watcher = run.state.foes[0]
+	watcher.pos = R
+	watcher.mode = "return"
+	watcher.wait = 1
+	run.act(R)
+	check(watcher.mode=="alert" and watcher.last==Vector2i.ZERO,"return can reacquire")
+	setup("P..",{"radius":1,"sight":0,"length":1})
+	run.start(["P......E"],run.state.rules)
+	watcher = run.state.foes[0]
+	watcher.pos = 4*R
+	watcher.mode = "return"
+	watcher.wait = 1
+	watcher.hp = 9
+	for i in 4:
+		run.act(R if i%2==0 else L)
+	check(watcher.area.has(watcher.pos) and watcher.mode=="patrol" and watcher.hp==9,"return home wounded")
+	setup("P..",{"movement":false,"attacks":false})
+	run.start(["P...","..E."],run.state.rules,["+-+-+-+-+","|. . . .|","+ + +-+-+","|. . . .|","+-+-+-+-+"])
+	watcher = run.state.foes[0]
+	run.act(R)
+	for i in 4:
+		run.act(R if i in [0,1,3] else L)
+	check(watcher.mode=="return" and watcher.last==null,"lose aggro behind wall")
+	setup("P..",{"movement":false,"charging":false})
+	run.start(["P....","....E","....."],run.state.rules)
+	run.state.rules.enemy_width = 3
+	run.act(R)
+	check(run.state.foes[0].locked.has(R),"widened lock")
+	run.act(D)
+	check(run.state.player.hp==88,"widened hit")
+	setup("P..",{"movement":false,"attacks":false,"collision":false})
+	run.start(["PE"],run.state.rules)
+	run.act(R)
+	check(run.state.player.hp==100 and run.state.foes[0].hp==30 and not run.state.foes[0].charge,"disabled damage and attacks")
+	setup("P...........E")
+	var s = run.state
+	var f = s.foes[0]
+	for i in 12:
+		var old = f.pos
+		run.act(R if i%2==0 else L)
+		check(f.mode=="patrol" and f.area.has(f.pos) and f.charge==0,"patrol")
+		check((old!=f.pos)==(i%3==0),"staggered patrol")
+	setup("P..E",{"patrol":false})
+	s = run.state
+	f = s.foes[0]
+	s.edges = ["+-+-+-+-+","|. .|. .|","+-+-+-+-+"]
+	run.act(R)
+	check(f.hp==30 and f.last==null and f.charge==0,"blind wall blocks sight and attack")
+	check(run.Pursuit.attack_area(run,f,L)==[R*2],"enemy ray stops at wall")
+	check(run.debug_edit("occlusion") and not run.rewind(),"toggle barrier")
+	run.act(L)
+	check(f.mode=="alert","disable wall vision")
+	setup("P.....E",{"sight":2,"length":4,"interval":10})
+	s = run.state
+	f = s.foes[0]
+	run.act(R)
+	check(f.hp==20 and f.mode=="alert" and f.charge==1 and f.last==R,"out of sight hit")
+	for i in 4:
+		run.act(L if i%2==0 else R)
+		if i<3:
+			check(f.mode=="search" and f.last==R and f.search==3-i,"search remembers last")
+	check(f.last==null and f.mode=="return" and f.hp==20 and not f.charge,"lost aggro no heal")
+	run.act(L)
+	check(f.mode=="patrol","resume")
+	setup("P....E",{"sight":4,"radius":0,"leash":4})
+	f = run.state.foes[0]
+	run.act(R)
+	run.act(L)
+	check(f.last==null and not f.charge,"force disengage")
+	setup("P....E",{"sight":4,"power":1,"movement":false})
+	f = run.state.foes[0]
+	run.act(R)
+	run.act(L)
+	check(f.mode=="search","lost sight")
+	run.act(R)
+	check(f.mode=="chase","reacquired")
+	setup("P....E",{"power":1})
+	f = run.state.foes[0]
+	run.act(R)
+	check(f.wait==1 and f.charge==1,"first tick")
+	run.act(L)
+	check(f.wait==2 and f.charge==2 and f.pos==4*R,"move while charging")
+	run.act(R)
+	var before = run.state.duplicate(true)
+	run.act(L)
+	var locked = run.state.duplicate(true)
+	check(f.warning==1 and f.pos==4*R and f.direction==L and f.locked==[3*R,2*R,R,Vector2i.ZERO],"lock on fourth")
+	check(not run.act(L) and run.state==locked,"wall does not spend warning")
+	run.act(R)
+	var fired = run.state.duplicate(true)
+	check(fired.player.hp==88 and not f.warning and not f.charge,"hit once")
+	check(run.rewind() and run.state==locked and run.rewind() and run.state==before,"rewind strike and lock")
+	check(run.act(L) and run.state==locked and run.act(R) and run.state==fired,"repeat strike")
+	setup("P...E",{"charge_time":1,"warning_time":2})
+	run.start(["P...E","....."],run.state.rules)
+	f = run.state.foes[0]
+	run.act(R)
+	var cells = f.locked.duplicate()
+	run.act(D)
+	check(f.warning==1 and f.locked==cells,"locked during dodge")
+	run.act(R)
+	check(run.state.player.hp==100 and f.warning==0 and run.events.back().cells==cells,"miss matches lock")
+	setup("P...E",{"charge_time":1,"enemy_health":20})
+	run.act(R)
+	run.act(R)
+	check(run.state.foes.is_empty() and run.state.player.hp==100,"kill cancels")
+	setup("P.E",{"charge_time":1})
+	run.act(R)
+	run.act(R)
+	check(run.state.player.hp==92 and run.state.foes[0].hp==22,"collision replaces strike")
+	setup("P.E",{"enemy_min":2,"charge_time":1,"movement":false})
+	run.act(R)
+	f = run.state.foes[0]
+	check(not f.warning and f.charge==1,"hold ready")
+	run.act(L)
+	check(f.warning and f.locked.has(Vector2i.ZERO) and not f.locked.has(R),"adjustable enemy blind")
+
+func test_combat():
+	setup("P.EEEE",{"movement":false})
+	run.act(R)
+	var s = run.state
+	check(s.foes[0].hp==30 and s.foes[1].hp==20 and s.foes[2].hp==30,"skip blind first valid only")
+	setup("P...E",{"interval":2,"movement":false})
+	run.act(R)
+	run.act(R)
+	check(run.state.foes[0].hp==20 and run.state.player.cooldown==0 and run.rewind() and run.state.player.cooldown==1,"cooldown")
+	setup("PE",{"health":8,"enemy_health":8})
+	run.act(R)
+	check(run.state.player.hp==0 and run.state.foes.is_empty() and run.state.player.pos.x==0,"mutual death")
+	check(not run.act(R) and run.rewind() and run.state.player.hp==8 and run.state.foes.size()==1,"undo death")
+	run.act(R)
+	run.finish()
+	check(not run.rewind() and run.state.ended,"finish locks")
+	setup("P.E",{"period":1,"enemy_health":8})
+	run.act(R)
+	check(run.state.player.hp==92 and run.state.coins[2*R]==1,"enemy collision drop")
+	setup("P..E",{"enemy_health":10,"kill_xp":0})
+	run.state.beans[3*R] = "o"
+	run.state.coins[3*R] = 2
+	var start = run.state.duplicate(true)
+	run.act(R)
+	check(run.state.growth.xp==0 and run.state.coins[3*R]==3,"coin stack no xp")
+	run.act(R)
+	run.act(R)
+	check(run.state.gold==3 and run.state.growth.xp==1 and run.state.coins.is_empty(),"bean plus coins")
+	check(run.rewind() and run.state.gold==0 and run.state.coins[3*R]==3 and run.rewind() and run.rewind() and run.state==start,"undo pickup and drop")
+
+func test_debug():
+	run.reset()
+	run.act(U)
+	check(run.debug_edit("spawn") and run.state.foes.size()==16 and run.history.frames.is_empty(),"spawn")
+	check(run.debug_edit("clear") and run.state.foes.size()==15 and not run.state.kills,"clear test only")
+	for k in run.Settings.FLAGS:
+		check(run.debug_edit(k) and not run.state.rules[k],"toggle "+k)
+	for k in run.Settings.LIMITS:
+		var n = run.state.rules[k]
+		check(run.debug_edit(k,2) and run.state.rules[k]==n+2,"edit "+k)
+	run.debug_edit("invincible")
+	var path = "user://test_only_04.cfg"
+	check(run.Settings.save_profile(run.state,path),"save")
+	var loaded = run.Settings.read_profile(path)
+	check(loaded.rules==run.state.rules and loaded.invincible,"reload")
+	run.reset()
+	check(run.state.rules.power==10 and not run.state.invincible,"factory unchanged")

@@ -1,5 +1,12 @@
 # 项目结构与约束
 
+## game/ v0.4.0 普通版
+
+- 本节覆盖下方旧版实现描述。普通版不读取 shared/。core/settings.gd 载入 balance.cfg，约束数值并独立读写 user://combat_04.cfg。core/run.gd 只在重开时应用整份预设。配置中 blind 和 length 独立，界面换算最近与最远格。地图从 ruins.txt 读取 30×21，v 为紫晶，墙线 61×43，ui/arena.gd 每格 30 像素，全图可见。
+- core/navigation.gd 统一地格距离、连通区、视线与寻路。core/pursuit.gd 的 create 创建每只怪的巡逻表和初始行动进度，advance 只随有效行动执行，依次观察、处理原锁定或准备攻击、移动和搜索计时。core/forward.gd 的 rays 由玩家、怪物、预览共用。锁定格直接存入敌人字典，释放时不重算。
+- core/damage.gd 生成 state.coins，core/growth.gd 进格先加 state.gold 再收豆。怪物全部字段、规则和资源置于 state，history 深复制。巡逻选点与奖励独立使用 random.gd。预览走副本，不改游戏随机种子。
+- ui/lab.gd 处理调试页、角色选择和参数存取，ui/overlay.gd 在输入后刷新范围，绘制只读取。选中用 id 查找，禁止在回溯后复用旧怪物引用。game/tests/play.gd 为默认配置的固定按键清场回放。
+
 ## 格边墙 · 三个独立工程
 
 - 每个工程的 core/edges.gd 从 *.walls.txt 读取边，尺寸为 (2×宽+1) × (2×高+1)。横纵交点用 +，中心用 .，横边用 -，竖边用 |，空格为开口。A、B 依次合并 shared/ 下的 zone3、zone2、zone1，接缝校验后只保留一次。state.edges 随快照恢复。
@@ -15,14 +22,14 @@
 
 ## 纵向对照试验
 
-- game/ 是 v0.3.0 基础版。demo_a/ 是单独复制并修改的 Godot 工程，使用独立的 StarMossDemoA 数据目录。程序从工程同级 shared/ 读取固定地图、基础数值、普通敌人和资源放置，A、B 共同使用。仅 A 读取 demo_a/danger.cfg。当前按源码运行，导出时需要额外处理工程外 shared/ 路径。
+- 纵向工程基于 v0.3.0 时期的战斗规则。demo_a/ 是单独复制并修改的 Godot 工程，使用独立的 StarMossDemoA 数据目录。程序从工程同级 shared/ 读取固定地图、基础数值、普通敌人和资源放置，A、B 共同使用。仅 A 读取 demo_a/danger.cfg。当前按源码运行，导出时需要额外处理工程外 shared/ 路径。
 - demo_a/core/regions.gd 由上至下读取 zone3、zone2、zone1。内部区域编号为 0～2，按高度反向映射。state.regions 保存激活标记、普通敌人出生点与初始数值、累计步数、当地危险、雾高和进度、开关、追猎者状态。怪物记录自身区域、碰撞伤害、初始生命、行动间隔、类型和剩余等待。历史深复制包含这些数据以及 current、highest、won、goal 和奖励随机状态。
 - run.resolve 先记出发区，碰撞后成功入格时激活目标区、发首次奖励、吃豆并攻击。同区行动再执行敌人阶段。Regions.advance 只推进出发区，Regions.expose 按最终位置扣血和判定终点。最后结算经验。新增配置键按 fog_ 和 hunter_ 区分，不能覆盖普通攻击 interval。伤害保留小数，A 的毒雾以 0.5 点为单位向上取整。
 - ui/main.gd 的 refresh 从玩家行号推导 13 行窗口，限制在 0～62。arena.gd 绘制相同窗口的地图与雾，HUD 独立。回溯不缓存区域对象，按恢复后的 state 重画。
 
 Godot 4.6.3，GDScript，兼容渲染模式，Windows 本地开发。不依赖第三方插件、网络服务或 C# 编译。工程根为 game/，文档和原策划资料留在工程外。
 
-## 一步如何结算
+## v0.3.0 历史实现 · 一步如何结算
 
 1. main.tscn 挂载 ui/main.gd，收到有效按键后调用 run.act。按键重复事件被过滤。
 2. core/clock.gd 负责接受行动、判断有效性、记历史并发起结算。以后切换时间制时替换时钟驱动。core/run.gd 负责建局、行动顺序、查格、回溯、结束与调试入口。

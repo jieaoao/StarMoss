@@ -7,9 +7,13 @@ static func hit(s, target, amount, events):
 	if target.id != 0 and target.hp == 0:
 		s.foes.erase(target)
 		s.kills += 1
+		if s.rules.drop:
+			s.coins[target.pos] = s.coins.get(target.pos,0) + s.rules.drop
 		events.append({"type":"kill", "pos":target.pos})
 
 static func collide(s, foe, events):
+	if not s.rules.collision:
+		return
 	# Capture both values before applying either hit, including lethal trades.
 	var to_player = s.rules.enemy_ram
 	var to_monster = s.rules.ram

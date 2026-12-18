@@ -1,20 +1,12 @@
 extends RefCounted
 
 const Dice = preload("res://core/random.gd")
-const ATTRS = ["power", "reach", "ram", "health"]
-const DEFAULTS = {
-	"bean_xp":1, "kill_xp":3, "heal":2, "first_xp":5, "xp_step":2,
-	"bonus_power":1, "bonus_reach":1, "bonus_ram":1, "bonus_health":2, "debug_xp":20
-}
-
-static func load_rules(config, rules):
-	for key in DEFAULTS:
-		rules[key] = clampi(int(config.get_value("growth",key,DEFAULTS[key])),0 if key=="xp_step" else 1,999)
+const ATTRS = ["power","length","ram","health","pierce"]
 
 static func create(rules):
 	# Separate reward rolls from pursuit, both captured by the same snapshot.
 	return {"level":1, "xp":0, "needed":rules.first_xp, "pending":[],
-		"rolls":{"rng":rules.seed}, "taken":{"power":0,"reach":0,"ram":0,"health":0}}
+		"rolls":{"rng":rules.seed}, "taken":{"power":0,"length":0,"pierce":0,"ram":0,"health":0}}
 
 static func grant(s, amount):
 	var g = s.growth
@@ -33,6 +25,10 @@ static func grant(s, amount):
 
 static func collect(s, events):
 	var pos = s.player.pos
+	if s.coins.has(pos):
+		s.gold += s.coins[pos]
+		events.append({"type":"coin","amount":s.coins[pos]})
+		s.coins.erase(pos)
 	var item = s.beans.get(pos)
 	if item == "h":
 		var amount = mini(s.rules.heal, s.rules.health - s.player.hp)
@@ -40,8 +36,8 @@ static func collect(s, events):
 			return
 		s.player.hp += amount
 		events.append({"type":"heal","amount":amount})
-	elif item == "o":
-		events.append({"type":"bean"})
+	elif item in ["o","v"]:
+		events.append({"type":"bean","xp":s.rules.rare_xp if item=="v" else s.rules.bean_xp})
 	else:
 		return
 	s.beans.erase(pos)
@@ -51,7 +47,7 @@ static func settle(s, events):
 	for event in events:
 		match event.type:
 			"bean":
-				amount += s.rules.bean_xp
+				amount += event.xp
 			"kill":
 				amount += s.rules.kill_xp
 	if amount:

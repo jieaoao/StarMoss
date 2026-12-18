@@ -20,7 +20,12 @@ var ranges = false
 var intents = false
 var sound = true
 var selected = -1
-const NAMES = {"power":"直线伤害","reach":"攻击距离","ram":"碰撞伤害","health":"生命上限"}
+const Lab = preload("res://ui/lab.gd")
+var lab = Lab.new()
+const NAMES = {"power":"直线伤害","length":"最远射程","ram":"碰撞伤害","health":"生命上限","pierce":"额外穿透"}
+
+func value(s,k):
+	return s.rules.length+s.rules.blind if k=="length" else s.rules[k]
 
 func _init():
 	for font in [regular,bold]:
@@ -89,9 +94,13 @@ func draw_hud():
 	button("audio",863,22,115,40,"音效  " + ("开" if sound else "关"))
 	button("debug",990,22,121,40,"F2   调试")
 	button("reset",1123,22,117,40,"R   重开")
-	draw_stats(s)
+	var focus = lab.focus(s)
+	if focus:
+		lab.details(self,s,focus)
+	else:
+		draw_stats(s)
+		draw_log(s)
 	draw_history(s)
-	draw_log(s)
 	key(40,744,100,"W A S D")
 	label(149,766,"或",16,MUTED)
 	key(175,744,100,"↑ ↓ ← →")
@@ -107,7 +116,7 @@ func draw_hud():
 		zones.clear()
 		rect(0,0,1280,800,"050916c9")
 		if overlay == "debug":
-			draw_debug(s)
+			lab.panel_ui(self,s)
 		elif overlay == "stats":
 			draw_attributes(s)
 		elif overlay == "reward":
@@ -119,11 +128,12 @@ func draw_stats(s):
 	panel(946,86,294,223)
 	panel(965,105,64,64,"27364a","465b70")
 	Art.stamp(self,Art.HERO,Vector2(973,113),3)
-	label(1045,131,"巡光者",22,WHITE,true)
+	label(1045,131,"巡光者",20,WHITE,true)
 	label(1045,159,"生命",16,MUTED)
 	label(1093,159,"%d / %d" % [s.player.hp,s.rules.health],18,RED,true)
+	label(1130,130,"金币 %d" % s.gold,16,GOLD,true)
 	if s.invincible:
-		label(1173,130,"无敌",16,GOLD)
+		label(1177,111,"无敌",14,GOLD)
 	if s.rules.health <= 8:
 		for i in s.rules.health:
 			Art.stamp(self,Art.HEART,Vector2(966+i*32,186),3 if s.rules.health<=8 else 2,null if i<s.player.hp else Color("364762"))
@@ -135,7 +145,7 @@ func draw_stats(s):
 	label(1068,237,"经验  %d / %d" % [g.xp,g.needed],16,WHITE)
 	rect(966,248,254,8,"324461")
 	rect(966,248,254.0*g.xp/g.needed,8,GOLD)
-	label(966,288,"直线攻击  %d  ·  射程 %d" % [s.rules.power,s.rules.reach],17,TEAL,true)
+	label(966,288,"普攻 %d    射程 %d – %d 格" % [s.rules.power,s.rules.blind+1,value(s,"length")],17,TEAL,true)
 
 func draw_history(s):
 	var n = run.history.frames.size()
@@ -166,11 +176,14 @@ func draw_log(s):
 	if s.foes.is_empty():
 		label(966,696,"已清场！可回溯或重开。",16,TEAL,true)
 	else:
-		var eta = s.rules.period
+		var eta = 999
 		for foe in s.foes:
-			eta = mini(eta,foe.wait)
-		label(966,696,"敌人下次行动",16,MUTED)
-		label(1090,696,"%d 步后" % eta,16,RED if eta==1 else GOLD,true)
+			if foe.warning:
+				eta = mini(eta,foe.warning)
+		if eta<999 and lab.layers.warning:
+			label(966,696,"最近的攻击还剩 %d 步" % eta,17,RED,true)
+		else:
+			label(966,696,"点击怪物查看状态和范围",16,MUTED)
 
 func draw_dialog(s):
 	panel(412,255,456,290,INK,"47617e")
@@ -191,26 +204,6 @@ func draw_dialog(s):
 		button("cancel",440,448,190,54,"Esc    取消")
 		button("again",650,448,190,54,"回车    重开","green")
 
-func draw_debug(s):
-	panel(374,108,532,584,INK,"455d7c")
-	label(410,164,"战斗调试",26,GOLD,true)
-	button("debug",765,132,110,42,"F2  关闭")
-	label(410,206,"调整属性、无敌或刷怪会清空历史，加经验会保留。",16,MUTED)
-	var keys = ["power","reach","health","capacity"]
-	for i in keys.size():
-		var attr = keys[i]
-		var y = 235+i*64
-		label(411,y+27,["直线攻击伤害","攻击距离","当前生命","回溯上限"][i],18)
-		button(attr+"-",654,y,52,41,"－")
-		center(762,y+28,str(s.player.hp if attr=="health" else s.rules[attr]),20,TEAL,true)
-		button(attr+"+",819,y,52,41,"＋")
-	button("invincible",410,503,221,48,"无敌   "+("开" if s.invincible else "关"),"on" if s.invincible else "normal")
-	button("spawn",650,503,221,48,"生成追猎兽")
-	button("range",410,567,221,48,"Q    显示射程","on" if ranges else "normal")
-	button("intent",650,567,221,48,"E    敌人意图","on" if intents else "normal")
-	button("xp",410,632,221,42,"经验  +%d" % s.rules.debug_xp,"on")
-	label(652,660,"等级 %d   待领 %d 份" % [s.growth.level,s.growth.pending.size()],17,GOLD)
-
 func draw_attributes(s):
 	panel(392,116,496,568,INK,RIM)
 	label(425,170,"巡光者  ·  等级 %d" % s.growth.level,24,GOLD,true)
@@ -220,15 +213,15 @@ func draw_attributes(s):
 	var y = 250
 	for key_name in NAMES:
 		label(425,y,NAMES[key_name],18)
-		label(589,y,str(s.rules[key_name]),19,TEAL,true)
+		label(589,y,str(value(s,key_name)),19,TEAL,true)
 		label(748,y,"× %d" % s.growth.taken[key_name],18)
-		y += 39
-	rect(425,393,430,1,RIM)
-	label(425,429,"攻击宽度  %d 格       额外穿透  %d 个" % [s.rules.width,s.rules.pierce],17)
+		y += 31
+	rect(425,391,430,1,RIM)
+	label(425,429,"攻击宽度  %d 格       近身盲区  %d 格" % [s.rules.width,s.rules.blind],17)
 	label(425,466,"每移动 %d 格攻击一次     回溯上限  %d 步" % [s.rules.interval,s.rules.capacity],17)
 	label(425,503,"本局击杀  %d 只          待领奖励  %d 份" % [s.kills,s.growth.pending.size()],17)
 	rect(425,527,430,1,RIM)
-	label(425,566,"金色普通豆   +%d 经验       击杀   +%d 经验" % [s.rules.bean_xp,s.rules.kill_xp],17,GOLD)
+	label(425,566,"蓝豆 +%d    紫晶 +%d    击杀 +%d 经验    金币 %d" % [s.rules.bean_xp,s.rules.rare_xp,s.rules.kill_xp,s.gold],17,GOLD)
 	label(425,604,"红心生命豆   +%d 生命，满血时留在原地" % s.rules.heal,17,RED)
 	label(425,643,"升级自动暂存奖励，可随时按 U 查看。",16,MUTED)
 
@@ -244,7 +237,7 @@ func draw_rewards(s):
 		var amount = s.rules["bonus_"+attr]
 		button("pick"+str(i),x,308,202,123,"","on" if selected==i else "normal")
 		center(x+101,345,"%d    %s" % [i+1,NAMES[attr]],18,WHITE,true)
-		center(x+101,383,"%d   →   %d" % [s.rules[attr],s.rules[attr]+amount],24,TEAL,true)
+		center(x+101,383,"%d   →   %d" % [value(s,attr),value(s,attr)+amount],24,TEAL,true)
 		if attr=="health":
 			center(x+101,413,"同时恢复 %d 点生命" % amount,14,MUTED)
 	center(640,482,"确认后将清空 %d 步回溯历史，上限不变。" % run.history.frames.size(),18,GOLD)
