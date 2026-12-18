@@ -33,8 +33,9 @@ func start(rows, rules, edges = []):
 		"rules":rules.duplicate(true), "turn":0, "rng":rules.seed, "map":[], "edges":edges,
 		"growth":Growth.create(rules), "beans":{}, "gold":0, "coins":{},
 		"foes":[], "kills":0, "next_id":1, "invincible":false, "ended":false,
-		"player":{"id":0, "pos":Vector2i.ZERO, "hp":rules.health, "dir":Vector2i.UP, "cooldown":0},
-		"log":["踏入遗迹，寻找追猎兽。"]
+		"player":{"id":0, "pos":Vector2i.ZERO, "hp":rules.health, "dir":Vector2i.UP, "move_dir":Vector2i.UP, "attack_dir":Vector2i.ZERO,
+			"energy":mini(rules.initial_energy,rules.max_energy)},
+		"log":["WASD 移动回能","方向键攻击 · 空格等待"], "previous_log":[]
 	}
 	for y in rows.size():
 		var row = rows[y]
@@ -63,31 +64,58 @@ func foe_at(pos):
 			return foe
 	return null
 
-func can_act(dir: Vector2i) -> bool:
-	return not state.ended and state.player.hp > 0 and dir in DIRS and can_cross(state.player.pos,state.player.pos + dir)
+func can_fire():
+	return state.rules.infinite_energy or state.player.energy>=state.rules.attack_cost
 
-func act(dir: Vector2i) -> bool:
-	return clock.submit(self, dir)
+func can_act(dir: Vector2i,kind="move") -> bool:
+	if state.ended or state.player.hp<=0:
+		return false
+	match kind:
+		"wait": return dir==Vector2i.ZERO
+		"attack": return dir in DIRS and can_fire()
+		"move": return dir in DIRS and can_cross(state.player.pos,state.player.pos+dir)
+	return false
 
-func resolve(dir: Vector2i):
+func act(dir: Vector2i,kind="move") -> bool:
+	return clock.submit(self,kind,dir)
+
+func attack(dir: Vector2i) -> bool:
+	return act(dir,"attack")
+
+func wait_turn() -> bool:
+	return act(Vector2i.ZERO,"wait")
+
+func resolve(dir: Vector2i,kind):
 	events.clear()
 	state.turn += 1
 	var hero = state.player
 	var origin = hero.pos
-	var dest = origin + dir
-	var foe = foe_at(dest)
+	var previous_energy = hero.energy
 	var contacted = -1
-	if foe:
-		contacted = foe.id
-		Damage.collide(state, foe, events, hero)
-	if hero.hp > 0 and not foe_at(dest):
-		hero.pos = dest
-		hero.dir = dir
-		Growth.collect(state,events)
-		weapon.on_move(self, dir, origin)
-	Pursuit.advance(self, contacted, origin)
+	match kind:
+		"move":
+			var dest = origin + dir
+			var foe = foe_at(dest)
+			if foe:
+				contacted = foe.id
+				Damage.collide(state,foe,events,hero)
+			if hero.hp>0 and not foe_at(dest):
+				hero.pos = dest
+				hero.dir = dir
+				hero.move_dir = dir
+				hero.energy = mini(state.rules.max_energy,hero.energy+state.rules.move_gain)
+				Growth.collect(state,events)
+		"attack":
+			hero.dir = dir
+			hero.attack_dir = dir
+			if not state.rules.infinite_energy:
+				hero.energy -= state.rules.attack_cost
+			weapon.fire(self,dir)
+		"wait":
+			pass
+	Pursuit.advance(self,contacted,origin)
 	Growth.settle(state,events)
-	summarize()
+	summarize(kind,dir,hero.energy-previous_energy,hero.pos!=origin)
 
 func claim(index: int) -> bool:
 	if not Growth.apply_choice(state,index):
@@ -96,7 +124,8 @@ func claim(index: int) -> bool:
 	events.clear()
 	return true
 
-func summarize():
+func summarize(kind,dir,energy_delta,moved):
+	var hits = 0
 	var dealt = 0
 	var received = 0
 	var ram_dealt = 0
@@ -122,9 +151,16 @@ func summarize():
 				received += event.loss
 			else:
 				dealt += event.loss
+				hits += 1
 	var parts = []
-	if dealt:
-		parts.append("普攻%d" % dealt)
+	var facing = ["上","右","下","左"][DIRS.find(dir)] if dir in DIRS else ""
+	if kind=="attack":
+		parts.append("向%s攻击  耗能%d" % [facing,-energy_delta])
+		parts.append("命中%d只  伤害%d" % [hits,dealt] if hits else "空挥")
+	elif kind=="wait":
+		parts.append("原地等待")
+	elif moved:
+		parts.append("向%s移动  能量+%d" % [facing,energy_delta])
 	if bumped:
 		parts.append("你撞怪")
 	if incoming:
@@ -142,10 +178,8 @@ func summarize():
 			parts.append("回血 +%d" % event.amount)
 		elif event.type == "xp":
 			parts.append("经验 +%d" % event.amount)
-	if parts.is_empty():
-		parts.append(["向上","向右","向下","向左"][DIRS.find(state.player.dir)] + "移动")
-	state.log.push_front("%03d   %s" % [state.turn, "  ".join(parts)])
-	state.log.resize(mini(3,state.log.size()))
+	state.previous_log = state.log if state.turn>1 else []
+	state.log = parts
 
 func rewind() -> bool:
 	if state.ended or history.frames.is_empty():
@@ -203,6 +237,13 @@ func debug_edit(key, delta = 0) -> bool:
 			state.foes = kept
 		"invincible":
 			state.invincible = not state.invincible
+		"energy","fill","empty":
+			var energy = clampi(state.player.energy+delta,0,r.max_energy)
+			if key!="energy":
+				energy = r.max_energy if key=="fill" else 0
+			if energy==state.player.energy:
+				return false
+			state.player.energy = energy
 		"hp":
 			var hp = clampi(state.player.hp+delta,1,r.health)
 			if hp==state.player.hp:
@@ -214,6 +255,8 @@ func debug_edit(key, delta = 0) -> bool:
 			elif key in Settings.LIMITS:
 				var old = r[key]
 				var n = Settings.bounded(key,old+delta)
+				if key=="initial_energy":
+					n = mini(n,r.max_energy)
 				if n==r[key] or (key=="enemy_min" and n>r.enemy_max) or (key=="enemy_max" and n<r.enemy_min):
 					return false
 				delta = n-old
@@ -221,6 +264,8 @@ func debug_edit(key, delta = 0) -> bool:
 			else:
 				return false
 			state.player.hp = mini(state.player.hp,r.health)
+			state.player.energy = mini(state.player.energy,r.max_energy)
+			r.initial_energy = mini(r.initial_energy,r.max_energy)
 			for f in state.foes:
 				match key:
 					"enemy_health":
@@ -240,5 +285,6 @@ func debug_edit(key, delta = 0) -> bool:
 							f.mode = "chase" if f.last!=null else "return"
 	history.clear()
 	events.clear()
+	state.previous_log = []
 	state.log = ["调试已生效，历史已清空。"]
 	return true

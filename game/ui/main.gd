@@ -35,6 +35,7 @@ func _ready():
 			get_window().move_to_center()
 
 func _process(delta):
+	energy_flash = maxf(0,energy_flash-delta*3.5)
 	if age < 1.2:
 		age += delta
 		queue_redraw()
@@ -64,7 +65,9 @@ func _input(event):
 	elif event is InputEventKey and event.pressed and not event.echo and not event.is_command_or_control_pressed() and not event.alt_pressed:
 		var code = event.keycode
 		if overlay == "" and code in DIRECTIONS:
-			step(DIRECTIONS[code])
+			step(DIRECTIONS[code],"attack" if code in [KEY_UP,KEY_LEFT,KEY_DOWN,KEY_RIGHT] else "move")
+		elif overlay=="" and code==KEY_SPACE:
+			step(Vector2i.ZERO,"wait")
 		elif code == KEY_TAB:
 			command("stats")
 		elif code == KEY_U:
@@ -148,7 +151,7 @@ func command(id):
 				audio.play("move")
 		"range":
 			ranges = not ranges
-			animate("","当前朝向射程" if ranges else "")
+			animate("","四向射程 · 菱形标出目标" if ranges else "")
 		"intent":
 			intents = not intents
 			animate("","假设原地不动 · 圆点表示不移动" if intents else "")
@@ -165,14 +168,15 @@ func refresh():
 	Overlay.refresh(self)
 	queue_redraw()
 
-func step(dir):
+func step(dir,kind):
 	old_positions.clear()
 	var s = run.state
 	old_positions[0] = s.player.pos
 	for foe in s.foes:
 		old_positions[foe.id] = foe.pos
-	if not run.act(dir):
-		animate("wall","墙体阻挡 · 未消耗行动")
+	var energy_before = s.player.energy
+	if not run.act(dir,kind):
+		animate("wall","能量不足 · 移动回能" if kind=="attack" else "墙体阻挡 · 未消耗行动")
 	else:
 		var cue = "move"
 		for e in run.events:
@@ -183,16 +187,19 @@ func step(dir):
 					cue = "hit"
 			if e.type == "kill" and cue != "hurt":
 				cue = "kill"
-		var message = ""
+		var message = "空挥" if s.log.has("空挥") else ""
 		for event in run.events:
 			if event.type == "xp" and event.levels > 0:
 				message = "升至 %d 级 · 按 U 领取强化" % s.growth.level
 		animate(cue,message)
+		if s.player.energy>energy_before:
+			energy_flash = 1.0
 		if not s.player.hp:
 			overlay = "dead"
 	refresh()
 
 func animate(cue, message):
+	energy_flash = 0.0
 	effect = cue
 	hint = message
 	age = 0
@@ -223,8 +230,9 @@ func _draw():
 	if age < 0.23 and effect in ["move","hit","kill","hurt"]:
 		for e in run.events:
 			if e.type == "attack":
+				var v = Vector2(e.dir)*15
+				draw_line(cell(hero.pos)+v*0.45,cell(hero.pos)+v,Color(TEAL),7)
 				for p in e.cells:
-					var v = Vector2(hero.dir)*15
 					var c = Color(TEAL,1.0-age/0.23)
 					draw_line(cell(p)-v,cell(p)+v,Color(TEAL,c.a*0.25),12)
 					draw_line(cell(p)-v,cell(p)+v,c,4)
@@ -254,6 +262,11 @@ func _draw():
 	draw_colored_polygon([at+d*19,at+d*12+side*5,at+d*12-side*5],Color(GOLD))
 	Overlay.labels(self)
 	draw_effects()
+	if age<0.23 and effect in ["move","hit","kill","hurt"]:
+		for e in run.events:
+			if e.type=="attack":
+				var tip = at+Vector2(e.dir)*14
+				draw_circle(tip,5,Color(TEAL,1.0-age/0.23))
 	draw_hud()
 	if hint and age < 1.1 and overlay in ["","debug"]:
 		var x = 640 if overlay else 481

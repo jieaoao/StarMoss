@@ -1,5 +1,6 @@
 extends RefCounted
 
+const ENERGY = {"energy":"当前能量","max_energy":"能量上限","initial_energy":"初始能量","move_gain":"移动回能","attack_cost":"攻击耗能"}
 const PLAYER = {"hp":"当前生命","health":"生命上限","power":"普通攻击伤害","ram":"碰撞伤害","near":"攻击最小距离","far":"攻击最大距离","width":"攻击宽度","pierce":"额外穿透","capacity":"回溯上限"}
 const ENEMY = {"enemy_health":"生命上限","enemy_power":"主动攻击伤害","enemy_ram":"碰撞伤害","radius":"巡逻半径","sight":"感知距离","leash":"边界外脱战距离","patrol_period":"巡逻间隔","period":"追击间隔","search_time":"搜索步数","enemy_min":"攻击最小距离","enemy_max":"攻击最大距离","enemy_width":"攻击宽度","charge_time":"充能步数","warning_time":"预警步数"}
 const SWITCHES = {"patrol":"怪物巡逻","limited":"仇恨范围限制","occlusion":"墙挡视野","attacks":"主动攻击","charging":"攻击需充能","movement":"怪物移动","collision":"碰撞伤害","invincible":"玩家无敌"}
@@ -35,11 +36,12 @@ func details(ui,s,f):
 	ui.label(965,603,"感知 %d     脱战 +%d     搜索 %d" % [r.sight,r.leash,r.search_time],16)
 	ui.label(965,634,"巡逻 %d 步    追击 %d 步" % [r.patrol_period,r.period],16)
 	ui.label(965,668,"第 %d 步    生命 %d    金币 %d" % [s.turn,s.player.hp,s.gold],16,ui.TEAL)
-	ui.label(965,698,"F2 范围显示  ·  点空地取消",16,ui.MUTED)
+	ui.label(965,698,"能量 %d / %d    点空地取消" % [s.player.energy,r.max_energy],16,ui.TEAL)
 
 func number(s,key):
 	match key:
 		"hp": return s.player.hp
+		"energy": return s.player.energy
 		"near": return s.rules.blind+1
 		"far": return s.rules.blind+s.rules.length
 		_: return s.rules[key]
@@ -49,10 +51,10 @@ func panel_ui(ui,s):
 	ui.label(186,101,"战斗调试",26,ui.GOLD,true)
 	ui.label(343,99,"调整参数或增删怪物会清空回溯。查看范围、加经验和金币不清空。",16,ui.MUTED)
 	ui.button("debug",986,69,108,43,"F2  关闭")
-	for i in 4:
-		ui.button("tab"+str(i),186+i*231,130,215,46,["玩家与资源","怪物参数","行为开关","范围显示"][i],"on" if tab==i else "normal")
-	if tab<2:
-		var attrs = PLAYER if tab==0 else ENEMY
+	for i in 5:
+		ui.button("tab"+str(i),186+i*184,130,172,46,["玩家与资源","怪物参数","行为开关","范围显示","能量"][i],"on" if tab==i else "normal")
+	if tab<2 or tab==4:
+		var attrs = [PLAYER,ENEMY,{}, {},ENERGY][tab]
 		var i = 0
 		for k in attrs:
 			var x = 190+int(i/7.0)*464
@@ -68,7 +70,16 @@ func panel_ui(ui,s):
 			ui.button("invincible",654,374,392,44,"玩家无敌    "+("开" if s.invincible else "关"),"on" if s.invincible else "normal")
 			ui.label(654,454,"等级 %d     待领 %d     金币 %d" % [s.growth.level,s.growth.pending.size(),s.gold],18,ui.GOLD)
 			ui.label(654,498,"最小距离只改盲区，最大距离保持不变。",16,ui.MUTED)
-		ui.label(190,577,"按住 Shift 点击加减可调 10 点。宽度取奇数。更改怪物攻击范围或时序会解除当前锁定。",16,ui.MUTED)
+		if tab==4:
+			ui.button("fill",654,196,188,46,"补满能量")
+			ui.button("empty",856,196,188,46,"清空能量")
+			ui.button("infinite_energy",654,260,390,46,"无限能量    "+("开" if s.rules.infinite_energy else "关"),"on" if s.rules.infinite_energy else "normal")
+			ui.label(654,351,"无限能量下，攻击仍消耗一次行动。",17,ui.TEAL)
+			ui.label(654,389,"初始能量在保存并载入新局后生效。",17,ui.MUTED)
+			ui.label(654,426,"当前能量只影响本局。",17,ui.MUTED)
+			ui.label(190,577,"按住 Shift 点击可调 10 点。等待、碰撞和击杀都不额外回能。",16,ui.MUTED)
+		else:
+			ui.label(190,577,"按住 Shift 点击加减可调 10 点。宽度取奇数。更改怪物攻击范围或时序会解除当前锁定。",16,ui.MUTED)
 	else:
 		var attrs = SWITCHES if tab==2 else LAYERS
 		var i = 0
@@ -104,6 +115,8 @@ func edit(run,id,fast):
 		run.reset(profile.rules)
 		run.state.invincible = profile.invincible
 		target = -1
+		if profile.get("legacy",false):
+			return "已导入旧参数 · 原文件保留"
 		return "已载入并重开" if id=="load" else "已按默认值重开"
 	var ok
 	if id.ends_with("+") or id.ends_with("-"):

@@ -42,8 +42,13 @@ static func refresh(ui):
 						for d in run.DIRS:
 							if not Nav.within_home(s,f,p+d):
 								boundary[[p,d]] = true
-	var player = run.weapon.cells(run,s.player.dir) if ui.ranges and not s.player.cooldown else []
-	ui.markings = [[home,"358fff52"],[reach,"f9cf423a"],[seen,"82ef9e63"],[attacks,"ff8a317a"],[player,"60edd375"],[warnings,"ff224dbb"],routes,boundary]
+	var player = {}
+	if ui.ranges:
+		for d in run.DIRS:
+			for p in run.weapon.cells(run,d):
+				player[p] = run.foe_at(p)!=null
+	var tint = "60edd368" if run.can_fire() else "92a7c43a"
+	ui.markings = [[home,"358fff52"],[reach,"f9cf423a"],[seen,"82ef9e63"],[attacks,"ff8a317a"],[player,tint],[warnings,"ff224dbb"],routes,boundary]
 
 static func draw(ui):
 	var data = ui.markings
@@ -54,7 +59,7 @@ static func draw(ui):
 			var box = Rect2(ui.cell(p)-Vector2(13,13),Vector2(26,26))
 			ui.draw_rect(box,Color(data[i][1]))
 			if i>=4:
-				ui.draw_rect(box,Color("ff9aaa" if i==5 else "60edd3"),false,2)
+				ui.draw_rect(box,Color("ff9aaa" if i==5 else ("60edd3" if ui.run.can_fire() else "92a7c4")),false,2)
 	for route in data[6]:
 		for i in range(1,route.size()):
 			ui.draw_dashed_line(ui.cell(route[i-1]),ui.cell(route[i]),Color(ui.WHITE),2,5)
@@ -64,6 +69,11 @@ static func draw(ui):
 		ui.draw_line(start-d.orthogonal()*12,start+d.orthogonal()*12,Color("bec7d9"),2)
 
 static func labels(ui):
+	if ui.ranges and not ui.markings.is_empty():
+		for target in ui.markings[4][0]:
+			if ui.markings[4][0][target]:
+				var mark = ui.cell(target)+Vector2(-10,6)
+				ui.draw_colored_polygon([mark+Vector2.UP*6,mark+Vector2.RIGHT*5,mark+Vector2.DOWN*6,mark+Vector2.LEFT*5],Color(ui.TEAL if ui.run.can_fire() else ui.MUTED))
 	var moving = {}
 	for e in ui.prediction:
 		if e.type=="pursue" and ui.lab.target in [-1,e.id]:

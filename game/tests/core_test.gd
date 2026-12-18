@@ -68,6 +68,7 @@ func _init():
 	check(run.rewind() and run.state==original and run.act(U) and run.state==after,"patrol replay")
 	test_ai()
 	test_combat()
+	test_energy()
 	test_debug()
 	setup("P..",{"capacity":5})
 	for i in 100:
@@ -155,7 +156,8 @@ func test_growth():
 	check(run.state.player.pos==Vector2i.ZERO and run.state.beans.has(R) and run.state.player.hp==92,"blocked ram leaves heart")
 	run.act(R)
 	check(run.state.player.pos==R and run.state.beans.is_empty() and run.state.player.hp==99 and run.state.growth.xp==1 and run.state.gold==1,"ram kill then heal")
-	setup("Po.EE",{"pierce":1,"kill_xp":3,"enemy_health":1,"first_xp":2,"xp_step":0})
+	setup("PoEE",{"pierce":1,"kill_xp":3,"enemy_health":1,"first_xp":2,"xp_step":0})
+	run.attack(R)
 	run.act(R)
 	check(run.state.kills==2 and run.state.growth.level==4 and run.state.growth.xp==1,"piercing multi kill")
 	setup("PE",{"health":1,"first_xp":1,"enemy_health":1})
@@ -219,7 +221,7 @@ func test_ai():
 	watcher.mode = "return"
 	watcher.wait = 1
 	watcher.hp = 9
-	for i in 4:
+	for i in 5:
 		run.act(R if i%2==0 else L)
 	check(watcher.area.has(watcher.pos) and watcher.mode=="patrol" and watcher.hp==9,"return home wounded")
 	setup("P..",{"movement":false,"attacks":false})
@@ -247,7 +249,7 @@ func test_ai():
 		var old = f.pos
 		run.act(R if i%2==0 else L)
 		check(f.mode=="patrol" and f.area.has(f.pos) and f.charge==0,"patrol")
-		check((old!=f.pos)==(i%3==0),"staggered patrol")
+		check((old!=f.pos)==(i%4==0),"staggered patrol")
 	setup("P..E",{"patrol":false})
 	s = run.state
 	f = s.foes[0]
@@ -258,17 +260,17 @@ func test_ai():
 	check(run.debug_edit("occlusion") and not run.rewind(),"toggle barrier")
 	run.act(L)
 	check(f.mode=="alert","disable wall vision")
-	setup("P.....E",{"sight":2,"length":5,"interval":10})
+	setup("P.....E",{"sight":2,"length":6})
 	s = run.state
 	f = s.foes[0]
-	run.act(R)
-	check(f.hp==20 and f.mode=="alert" and f.charge==1 and f.last==R,"out of sight hit")
+	run.attack(R)
+	check(f.hp==20 and f.mode=="alert" and f.charge==1 and f.last==Vector2i.ZERO,"out of sight hit")
 	for i in 4:
-		run.act(L if i%2==0 else R)
+		run.wait_turn()
 		if i<3:
-			check(f.mode=="search" and f.last==R and f.search==3-i,"search remembers last")
+			check(f.mode=="search" and f.last==Vector2i.ZERO and f.search==3-i,"search remembers last")
 	check(f.last==null and f.mode=="return" and f.hp==20 and not f.charge,"lost aggro no heal")
-	run.act(L)
+	run.wait_turn()
 	check(f.mode=="patrol","resume")
 	setup("P....E",{"sight":4,"radius":0,"leash":4})
 	f = run.state.foes[0]
@@ -285,10 +287,11 @@ func test_ai():
 	setup("P....E",{"power":1})
 	f = run.state.foes[0]
 	run.act(R)
-	check(f.wait==1 and f.charge==1,"first tick")
+	check(f.wait==2 and f.charge==1,"first tick")
 	run.act(L)
-	check(f.wait==2 and f.charge==2 and f.pos==4*R,"move while charging")
+	check(f.wait==1 and f.charge==2 and f.pos==5*R,"move while charging")
 	run.act(R)
+	check(f.wait==3 and f.charge==3 and f.pos==4*R,"third tick moves")
 	var before = run.state.duplicate(true)
 	run.act(L)
 	var locked = run.state.duplicate(true)
@@ -308,14 +311,14 @@ func test_ai():
 	check(f.warning==1 and f.locked==cells,"locked during dodge")
 	run.act(R)
 	check(run.state.player.hp==100 and f.warning==0 and run.events.back().cells==cells,"miss matches lock")
-	setup("P...E",{"charge_time":1,"enemy_health":20})
-	run.act(R)
-	run.act(R)
+	setup("P..E",{"charge_time":1,"enemy_health":20})
+	run.attack(R)
+	run.attack(R)
 	check(run.state.foes.is_empty() and run.state.player.hp==100,"kill cancels")
 	setup("P.E",{"charge_time":1})
 	run.act(R)
 	run.act(R)
-	check(run.state.player.hp==92 and run.state.foes[0].hp==12,"collision replaces strike")
+	check(run.state.player.hp==92 and run.state.foes[0].hp==22,"collision replaces strike")
 	setup("P.E",{"enemy_min":2,"charge_time":1,"movement":false})
 	run.act(R)
 	f = run.state.foes[0]
@@ -325,7 +328,7 @@ func test_ai():
 
 func test_combat():
 	for dir in run.DIRS:
-		for dist in [2,3,4,5]:
+		for dist in [1,2,3,4,5]:
 			setup("P",{"movement":false})
 			var rows = []
 			for i in 11:
@@ -336,29 +339,29 @@ func test_combat():
 			run.spawn(origin+dir*dist)
 			var preview = run.weapon.cells(run,dir)
 			var before = run.state.duplicate(true)
-			check(run.act(dir) and run.state.player.pos==origin+dir,"move first")
-			check(run.state.foes[0].hp==(20 if dist<=4 else 30),"pre-move range %s %d"%[dir,dist])
-			check(run.events[0].cells==preview and preview[0]==origin+2*dir and preview.back()==origin+mini(dist,4)*dir,"preview matches hit cells")
+			check(run.attack(dir) and run.state.player.pos==origin and run.state.player.hp==100,"stationary attack")
+			check(run.state.foes[0].hp==(20 if dist<=3 else 30),"active range %s %d"%[dir,dist])
+			check(run.events[0].cells==preview and preview[0]==origin+dir and preview.back()==origin+mini(dist,3)*dir,"preview matches hit cells")
 			var after = run.state.duplicate(true)
-			check(run.rewind() and run.state==before and run.act(dir) and run.state==after,"replay attack")
+			check(run.rewind() and run.state==before and run.attack(dir) and run.state==after,"replay attack")
 	setup("PEE",{"movement":false})
 	run.act(R)
 	check(run.state.foes[1].hp==30 and not run.events.any(func(e): return e.type=="attack"),"no shot on failed bump")
 	setup("PEE",{"movement":false,"enemy_health":8})
 	run.act(R)
-	check(run.state.kills==2 and run.state.player.pos==R,"ram kill then fire from origin")
+	check(run.state.kills==1 and run.state.player.pos==R and run.state.player.energy==30 and run.state.foes[0].hp==8,"ram kill moves without shooting")
 	setup("P...",{"movement":false,"width":3})
 	run.start(["P...","..E."],run.state.rules,["+-+-+-+-+","|. . . .|","+-+ + + +","|. . . .|","+-+-+-+-+"])
-	run.act(R)
+	run.attack(R)
 	check(run.state.foes[0].hp==30,"wide side lane blocked at origin")
 	setup("P.EEEE",{"movement":false})
-	run.act(R)
+	run.attack(R)
 	var s = run.state
 	check(s.foes[0].hp==20 and s.foes[1].hp==30 and s.foes[2].hp==30,"second tile is first valid target")
-	setup("P...E",{"interval":2,"movement":false})
-	run.act(R)
-	run.act(R)
-	check(run.state.foes[0].hp==20 and run.state.player.cooldown==0 and run.rewind() and run.state.player.cooldown==1,"cooldown")
+	setup("P...E",{"movement":false})
+	run.debug_edit("xp")
+	run.state.growth.pending[0][0] = "length"
+	check(run.claim(0) and run.attack(R) and run.state.foes[0].hp==20,"reach upgrade")
 	setup("PE",{"health":8,"enemy_health":8})
 	run.act(R)
 	check(run.state.player.hp==0 and run.state.foes.is_empty() and run.state.player.pos.x==0,"mutual death")
@@ -375,12 +378,13 @@ func test_combat():
 	run.state.beans[3*R] = "o"
 	run.state.coins[3*R] = 2
 	var start = run.state.duplicate(true)
-	run.act(R)
+	run.attack(R)
 	check(run.state.growth.xp==0 and run.state.coins[3*R]==3,"coin stack no xp")
 	run.act(R)
 	run.act(R)
+	run.act(R)
 	check(run.state.gold==3 and run.state.growth.xp==1 and run.state.coins.is_empty(),"bean plus coins")
-	check(run.rewind() and run.state.gold==0 and run.state.coins[3*R]==3 and run.rewind() and run.rewind() and run.state==start,"undo pickup and drop")
+	check(run.rewind() and run.state.gold==0 and run.state.coins[3*R]==3 and run.rewind() and run.rewind() and run.rewind() and run.state==start,"undo pickup and drop")
 
 func test_debug():
 	run.reset()
@@ -388,7 +392,8 @@ func test_debug():
 	check(run.debug_edit("spawn") and run.state.foes.size()==16 and run.history.frames.is_empty(),"spawn")
 	check(run.debug_edit("clear") and run.state.foes.size()==15 and not run.state.kills,"clear test only")
 	for k in run.Settings.FLAGS:
-		check(run.debug_edit(k) and not run.state.rules[k],"toggle "+k)
+		var original = run.state.rules[k]
+		check(run.debug_edit(k) and run.state.rules[k]!=original,"toggle "+k)
 	for k in run.Settings.LIMITS:
 		var n = run.state.rules[k]
 		check(run.debug_edit(k,2) and run.state.rules[k]==n+2,"edit "+k)
@@ -409,21 +414,22 @@ func test_contact_priority():
 	s.player.pos = Vector2i(26,9)
 	run.spawn(Vector2i(25,7))
 	run.act(L)
-	check(s.foes[0].wait==1 and s.foes[0].charge==1,"pursuit due")
+	run.wait_turn()
+	check(s.foes[0].wait==1 and s.foes[0].charge==2,"pursuit due")
 	var before = s.duplicate(true)
 	run.act(U)
 	check(s.player.hp==100 and s.player.pos==Vector2i(25,8) and s.growth.xp==1,"player gets the contested tile")
-	check(s.foes[0].pos==Vector2i(25,7) and s.foes[0].hp==20 and s.foes[0].charge==2 and s.foes[0].wait==1,"only normal attack; movement still ready")
+	check(s.foes[0].pos==Vector2i(25,7) and s.foes[0].hp==30 and s.foes[0].charge==3 and s.foes[0].wait==1,"no auto attack; movement still ready")
 	check(not run.events.any(func(e): return e.type in ["collision","pursue"]),"no phantom contact")
 	var after = s.duplicate(true)
 	check(run.forecast().any(func(e): return e.type=="collision" and e.attacker!=0) and s==after,"stationary next turn forecast")
 	check(run.rewind() and run.state==before and run.act(U) and run.state==after,"contested replay")
 	run.act(U)
-	check(run.state.player.hp==92 and run.state.foes[0].hp==12 and run.state.player.pos==Vector2i(25,8),"player ram once")
+	check(run.state.player.hp==92 and run.state.foes[0].hp==22 and run.state.player.pos==Vector2i(25,8),"player ram once")
 	check(run.events.filter(func(e): return e.type=="collision").size()==1,"no second ram")
 	run.rewind()
 	run.act(D)
-	check(run.state.player.hp==100 and run.state.foes[0].pos==Vector2i(25,8),"retreat allows pursuit into vacated tile")
+	check(run.state.player.hp==100 and run.state.foes[0].warning==1,"retreat allows new warning without collision")
 
 	setup("EPE",{"period":1,"charge_time":1})
 	run.act(L)
@@ -446,8 +452,117 @@ func test_contact_priority():
 	setup("P.E",{"period":1})
 	run.start(["..E","P.E","..E"],run.state.rules)
 	run.act(R)
-	check(run.state.player.hp==100 and run.state.foes[1].hp==20,"approach through group")
+	check(run.state.player.hp==100 and run.state.foes[1].hp==30,"approach through group")
 	setup("P.E",{"period":1})
 	run.start([".E.","P.E",".E."],run.state.rules)
 	run.act(R)
 	check(run.state.player.hp==100 and run.state.foes.all(func(f): return f.wait==1),"all contenders yield")
+
+func test_energy():
+	setup("Po..E",{"movement":false})
+	var s = run.state
+	check(s.player.energy==20 and s.rules.max_energy==50 and s.rules.period==3 and s.rules.patrol_period==4,"defaults")
+	var initial = s.duplicate(true)
+	check(not run.act(L) and not run.attack(Vector2i.ONE) and s==initial and run.history.frames.is_empty(),"invalid inputs")
+	s.coins[R] = 1
+	check(run.act(R) and s.growth.xp==1 and s.gold==1 and s.player.energy==30 and s.foes[0].hp==30,"move collect once no attack")
+	check(run.rewind() and run.state.player.energy==20 and run.state.coins.has(R),"undo move")
+	run.act(R)
+	run.act(L)
+	run.act(R)
+	run.act(L)
+	check(run.state.player.energy==50 and run.state.turn==4,"cap")
+	setup("PE",{"movement":false,"charge_time":2})
+	s = run.state
+	check(run.attack(R) and s.player.hp==100 and s.foes[0].hp==20 and s.player.energy==10,"adjacent shot no automatic collision")
+	var before = s.duplicate(true)
+	check(run.attack(L) and s.player.energy==0 and s.foes[0].warning==1 and s.log.has("空挥"),"exact cost wall miss")
+	var locked = s.duplicate(true)
+	check(not run.attack(R) and s==locked and run.history.frames.size()==2,"no free tick or snapshot")
+	check(run.rewind() and run.state==before and run.attack(L) and run.state==locked,"replay whiff")
+	check(run.wait_turn() and run.state.player.energy==0 and run.state.player.hp==88 and run.state.turn==3,"wait resolves lock")
+	check(run.rewind() and run.state==locked,"undo wait")
+	setup("PE",{"period":1})
+	run.attack(R)
+	check(run.state.foes[0].hp==12 and run.state.player.hp==92 and run.state.player.energy==10,"ram after attack")
+	setup("PE",{"period":1,"health":8})
+	before = run.state.duplicate(true)
+	run.attack(R)
+	check(run.state.player.hp==0 and run.rewind() and run.state==before,"undo fatal attack")
+	setup("PE",{"period":1,"enemy_health":10,"first_xp":1})
+	before = run.state.duplicate(true)
+	run.attack(R)
+	var kill = run.state.duplicate(true)
+	check(kill.foes.is_empty() and kill.growth.level==2 and kill.coins[R]==1 and kill.player.energy==10 and kill.player.hp==100,"shot kills before ram")
+	check(run.rewind() and run.state==before and run.attack(R) and run.state==kill,"reward replay")
+	setup("PE",{"period":1})
+	run.act(R)
+	check(run.state.player.energy==20 and run.state.turn==1,"failed ram no energy")
+	setup("PE",{"period":1})
+	run.wait_turn()
+	check(run.state.player.hp==92 and run.state.foes[0].hp==22 and run.state.player.energy==20,"wait ram")
+	setup("P.E",{"movement":false})
+	run.state.edges = ["+-+-+-+","|.|. .|","+-+-+-+"]
+	check(run.attack(R) and run.events[0].cells.is_empty() and run.state.foes[0].hp==30 and run.state.player.energy==10,"wall air swing")
+	setup("P...",{"width":3,"movement":false})
+	run.start([".E..","P.E.","...E"],run.state.rules)
+	run.attack(R)
+	check(run.state.foes.all(func(f): return f.hp==20),"wide lanes hit")
+	setup("PEE",{"blind":1,"length":1,"movement":false})
+	run.attack(R)
+	check(run.state.foes[0].hp==30 and run.state.foes[1].hp==20,"custom minimum")
+	setup("P..E")
+	run.attack(R)
+	run.attack(L)
+	run.wait_turn()
+	check(run.state.foes[0].pos==R*2 and run.state.foes[0].charge==3,"attack miss wait tick")
+	run.wait_turn()
+	check(run.state.foes[0].warning==1 and not run.attack(R),"zero energy warning")
+	run.debug_edit("fill")
+	check(run.state.player.energy==50 and run.history.frames.is_empty(),"fill")
+	run.debug_edit("empty")
+	run.debug_edit("infinite_energy")
+	check(run.attack(R) and run.state.player.energy==0 and run.state.turn==5,"unlimited costs turn")
+	run.debug_edit("energy",23)
+	check(run.state.player.energy==23,"partial energy")
+	var path = "user://legacy_fixture.cfg"
+	var fixture = ConfigFile.new()
+	var old = {"power":14,"ram":11,"enemy_health":40,"blind":2,"length":7,"period":2,"patrol_period":3,"interval":6}
+	for k in old:
+		fixture.set_value("combat",k,old[k])
+	fixture.save(path)
+	var hash_before = FileAccess.get_sha256(path)
+	var profile = run.Settings.read_profile("user://missing_043_fixture.cfg",path)
+	var r = profile.rules
+	check(profile.legacy and r.power==14 and r.enemy_health==40 and r.ram==11 and not r.has("interval"),"legacy values")
+	check(r.blind==0 and r.length==3 and r.period==3 and r.patrol_period==4 and r.initial_energy==20 and not r.infinite_energy,"new baseline")
+	check(hash_before==FileAccess.get_sha256(path),"legacy intact")
+	# Mixed action replay under real patrol RNG, including resource starvation.
+	run.reset()
+	for i in 120:
+		if run.state.player.hp<=0:
+			run.reset()
+		var kind = ["move","attack","wait","attack","move","move","attack"][i%7]
+		var dir = Vector2i.ZERO if kind=="wait" else run.DIRS[(i+int(i/7.0))%4]
+		var prior = run.state.duplicate(true)
+		var history_size = run.history.frames.size()
+		if run.act(dir,kind):
+			var result = run.state.duplicate(true)
+			check(result.turn==prior.turn+1 and run.history.frames.size()==mini(history_size+1,5),"single tick "+kind)
+			check(run.rewind() and run.state==prior and run.act(dir,kind) and run.state==result,"mixed replay "+kind)
+		else:
+			check(run.state==prior and run.history.frames.size()==history_size,"no change "+kind)
+	setup("P...E",{"initial_energy":23,"move_gain":7,"attack_cost":12,"max_energy":27})
+	run.act(R)
+	check(run.state.player.energy==27 and run.state.log.has("向右移动  能量+4"),"partial refill")
+	run.attack(L)
+	check(run.state.player.move_dir==R and run.state.player.attack_dir==L and run.state.player.energy==15,"independent directions")
+	run.attack(R)
+	var starved = run.state.duplicate(true)
+	check(run.state.player.energy==3 and not run.attack(R) and run.state==starved,"insufficient nonzero")
+	run.debug_edit("max_energy",-20)
+	check(run.state.rules.initial_energy==7 and run.state.player.energy==3,"clamp initial")
+	setup("PEE",{"movement":false})
+	run.debug_edit("xp")
+	run.state.growth.pending[0][0] = "pierce"
+	check(run.claim(0) and run.attack(R) and run.state.foes.all(func(f): return f.hp==20),"pierce upgrade")

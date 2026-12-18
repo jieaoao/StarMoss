@@ -10,6 +10,7 @@ const TEAL = "60edd3"
 const GOLD = "ffd15a"
 const RED = "ff7181"
 
+var energy_flash = 0.0
 var regular = SystemFont.new()
 var bold = SystemFont.new()
 var zones = {}
@@ -101,17 +102,19 @@ func draw_hud():
 		draw_stats(s)
 		draw_log(s)
 	draw_history(s)
-	key(40,744,100,"W A S D")
-	label(149,766,"或",16,MUTED)
-	key(175,744,100,"↑ ↓ ← →")
-	label(288,766,"移动并攻击",17)
-	key(424,744,42,"Z")
-	label(479,766,"回溯",17)
-	key(554,744,42,"Q")
-	label(608,766,"射程",17,TEAL if ranges else WHITE)
-	key(686,744,42,"E")
-	label(740,766,"敌人意图",17,TEAL if intents else WHITE)
-	label(956,766,"停下思考时，世界也会暂停",16,MUTED)
+	key(30,744,96,"W A S D")
+	label(136,766,"移动回能",17)
+	key(233,744,106,"↑ ↓ ← →")
+	label(350,766,"原地攻击",17)
+	key(452,744,82,"Space")
+	label(544,766,"等待",17)
+	key(625,744,42,"Z")
+	label(678,766,"回溯",17)
+	key(754,744,42,"Q")
+	label(807,766,"射程",17,TEAL if ranges else WHITE)
+	key(886,744,42,"E")
+	label(938,766,"敌人意图",17,TEAL if intents else WHITE)
+	label(1080,766,"不操作即暂停",16,MUTED)
 	if overlay != "":
 		zones.clear()
 		rect(0,0,1280,800,"050916c9")
@@ -126,26 +129,30 @@ func draw_hud():
 
 func draw_stats(s):
 	panel(946,86,294,223)
-	panel(965,105,64,64,"27364a","465b70")
-	Art.stamp(self,Art.HERO,Vector2(973,113),3)
-	label(1045,131,"巡光者",20,WHITE,true)
-	label(1045,159,"生命",16,MUTED)
-	label(1093,159,"%d / %d" % [s.player.hp,s.rules.health],18,RED,true)
-	label(1130,130,"金币 %d" % s.gold,16,GOLD,true)
-	if s.invincible:
-		label(1177,111,"无敌",14,GOLD)
-	if s.rules.health <= 8:
-		for i in s.rules.health:
-			Art.stamp(self,Art.HEART,Vector2(966+i*32,186),3 if s.rules.health<=8 else 2,null if i<s.player.hp else Color("364762"))
-	else:
-		rect(966,188,252,18,"344761")
-		rect(966,188,252*s.player.hp/float(s.rules.health),18,RED)
+	var r = s.rules
 	var g = s.growth
-	label(966,237,"等级 %d" % g.level,17,GOLD,true)
-	label(1068,237,"经验  %d / %d" % [g.xp,g.needed],16,WHITE)
-	rect(966,248,254,8,"324461")
-	rect(966,248,254.0*g.xp/g.needed,8,GOLD)
-	label(966,288,"普攻 %d    射程 %d – %d 格" % [s.rules.power,s.rules.blind+1,value(s,"length")],17,TEAL,true)
+	label(965,115,"巡光者",19,WHITE,true)
+	if s.invincible:
+		label(1038,115,"无敌",15,GOLD)
+	label(1125,115,"金币 %d" % s.gold,16,GOLD,true)
+	label(965,145,"生命  %d / %d" % [s.player.hp,r.health],16,RED,true)
+	label(1125,145,"等级 %d" % g.level,16,WHITE)
+	rect(966,154,254,10,"344761")
+	rect(966,154,254.0*s.player.hp/r.health,10,RED)
+	var en = s.player.energy
+	var tone = Color(TEAL if run.can_fire() else "92a7c4").lerp(Color.WHITE,energy_flash)
+	label(965,190,"能量  %d / %d" % [en,r.max_energy],16,tone,true)
+	var shots = "无限能量" if r.infinite_energy else ("可攻 %d 次" % int(en/float(r.attack_cost)) if run.can_fire() else "能量不足")
+	label(1125,190,shots,16,tone if run.can_fire() else GOLD,true)
+	rect(966,199,254,14,"344761")
+	rect(966,199,254.0*en/r.max_energy,14,tone)
+	if r.max_energy<=r.attack_cost*60:
+		for tick in range(r.attack_cost,r.max_energy,r.attack_cost):
+			rect(965+round(254.0*tick/r.max_energy),199,2,14,INK)
+	label(965,239,"经验  %d / %d" % [g.xp,g.needed],16,GOLD)
+	rect(966,248,254,7,"324461")
+	rect(966,248,254.0*g.xp/g.needed,7,GOLD)
+	label(965,287,"攻击 %d   射程 %d–%d   耗能 %d" % [r.power,r.blind+1,value(s,"length"),r.attack_cost],16,WHITE,true)
 
 func draw_history(s):
 	var n = run.history.frames.size()
@@ -168,11 +175,22 @@ func draw_log(s):
 	button("reward",966,522,254,44,"U    领取升级奖励  × %d" % n,"green",n==0)
 	label(966,595,"行动记录",17,WHITE,true)
 	label(1112,595,"第 %03d 步" % s.turn,16,GOLD,true)
-	for i in mini(2,s.log.size()):
+	var lines = [""]
+	for part in s.log:
+		var next = (lines.back()+"  "+part).strip_edges()
+		if regular.get_string_size(next,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x>253 and lines.size()<3:
+			lines.append(part)
+		else:
+			lines[-1] = next
+	for i in lines.size():
 		var size_px = 15
-		while size_px > 10 and regular.get_string_size(s.log[i],HORIZONTAL_ALIGNMENT_LEFT,-1,size_px).x > 254:
+		while size_px>10 and regular.get_string_size(lines[i],HORIZONTAL_ALIGNMENT_LEFT,-1,size_px).x>254:
 			size_px -= 1
-		label(966,622+i*26,s.log[i],size_px,WHITE if i==0 else MUTED)
+		label(966,620+i*21,lines[i],size_px,WHITE if i==0 else MUTED)
+	if lines.size()<3 and not s.previous_log.is_empty():
+		var previous = "上步  "+"  ".join(s.previous_log)
+		if regular.get_string_size(previous,HORIZONTAL_ALIGNMENT_LEFT,-1,13).x<=254:
+			label(966,663,previous,13,MUTED)
 	if s.foes.is_empty():
 		label(966,696,"已清场！可回溯或重开。",16,TEAL,true)
 	else:
@@ -218,7 +236,7 @@ func draw_attributes(s):
 		y += 31
 	rect(425,391,430,1,RIM)
 	label(425,429,"攻击宽度  %d 格       近身盲区  %d 格" % [s.rules.width,s.rules.blind],17)
-	label(425,466,"每移动 %d 格攻击一次     回溯上限  %d 步" % [s.rules.interval,s.rules.capacity],17)
+	label(425,466,"移动回能 %d    攻击耗能 %d    回溯 %d 步" % [s.rules.move_gain,s.rules.attack_cost,s.rules.capacity],17)
 	label(425,503,"本局击杀  %d 只          待领奖励  %d 份" % [s.kills,s.growth.pending.size()],17)
 	rect(425,527,430,1,RIM)
 	label(425,566,"蓝豆 +%d    紫晶 +%d    击杀 +%d 经验    金币 %d" % [s.rules.bean_xp,s.rules.rare_xp,s.rules.kill_xp,s.gold],17,GOLD)
