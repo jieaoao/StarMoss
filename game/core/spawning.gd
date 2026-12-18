@@ -4,7 +4,7 @@ const Nav = preload("res://core/navigation.gd")
 const Dice = preload("res://core/random.gd")
 
 static func policy(s):
-	if not s.rules.spawn_enabled or s.hunt.phase=="rest":
+	if (not s.board.is_empty() and s.board.kind!="field") or not s.rules.spawn_enabled or s.hunt.phase=="rest":
 		return ""
 	return "wild" if s.hunt.phase=="active" else "spawn"
 

@@ -1,6 +1,17 @@
 # 项目结构与约束
 
-## game/ v0.5.0 普通版
+## game/ v0.6.0 普通版
+
+当前实现以下述为准。Run 初始化先提供手工图，普通入口调用 campaign 进入随机图。旧图和测试入口仍可单独调用。工程继续使用 Godot 4.6.3 和 GDScript。
+
+1. core/world_config.gd 读取 balance.cfg 的 world 段，限定参数范围，管理主题池和独立的 user://world_060.cfg。core/world.gd 确定出生点、阶段、设施、下一图种子和出口。core/random.gd 的 fresh 仅在新局或主动换种子时取时钟值。地形与布置使用本图局部序列，战斗与升级各自的随机进度独立保存。
+2. core/terrain.gd 在封闭外圈内散布格边墙、短掩体、环路、窄道和死路模块，再开广场、支路及多条通向出口的主路。按连通块开桥。主路和模块可相交，生成倾向和最终墙率、实际环路数分别记录。
+3. core/survey.gd 检查尺寸、外墙、起点空间、全部通路、设施、资源和怪物安全距离。在 run.can_cross 判定的图上用广度优先搜索计算路径。独立环路数为边数减节点数加一，四向全通计为开放格，连续双出口格链用于近似窄道长度。软指标只给提示。失败记录种子和原因，按顺序换种子最多重试 20 次，最后使用封闭外圈的开放场地，换图彻底失败保留原状态和历史。
+4. core/population.gd 根据可达面积、候选格和安全距离放置怪物与资源。商店按纵向行距放置。优先在风险区布守卫，紫晶倾向出口、死路与风险区，红心按高度分带，蓝豆优先富集区和普通路。core/paths.gd 将合法邻接压成整数表，每次行动用临时占位表同步怪物移动，追击共用忽略占位的到玩家距离下界，绕行受阻时放宽搜索再回退至完全搜索。保留原有方向优先级。
+5. core/history.gd 快照共享只读 map、edges、board、已完成记录和巡逻区域。锁定格、怪物状态、可拾取物、统计、随机进度和其他可变数据独立保存。引入可破坏墙时须先拆分动态数据并重新生成通行表。换图只带走成长和统计，每图按 baseline 取差，past 累计此前狂猎数据。新场地成功生成后才提交切换。
+6. ui/camera.gd 负责地图坐标变换、缩放、跟随和拖动，arena.gd 绘制地板和格边，world_ui.gd 处理地图标记、交互和战绩，atlas.gd 管理参数草稿、传送、图层及报告。main.gd 在出口过场锁定输入，暗场中仅调用一次 travel。动画与检测报告均不推进游戏时间。
+
+## game/ v0.5.0 普通版（历史与手工图）
 
 - 本节覆盖下方旧版实现描述。普通版不读取 shared/。core/settings.gd 载入 balance.cfg，约束数值并保存至 user://combat_050.cfg。启动只读项目默认，手动载入时缺少新版文件则按顺序只读兼容 user://combat_043.cfg、user://combat_04.cfg，REPLACED 仅指定 04 旧版需要更新的参数，其他缺项使用默认值。core/run.gd 只在重开时应用整份预设。配置中 blind 和 length 独立，界面换算最近与最远格。地图从 ruins.txt 读取 30×21，v 为紫晶，墙线 61×43，ui/arena.gd 每格 30 像素，全图可见。
 - core/navigation.gd 统一地格距离、连通区、视线与寻路。core/pursuit.gd 的 create 创建每只怪的巡逻表和初始行动进度，advance 只随有效行动执行，依次观察、处理原锁定或准备攻击、移动和搜索计时。run.act 与 attack、wait_turn 统一走 clock.submit，can_act 按种类验证后只记一次历史。run.resolve 在 move 分支处理碰撞、进格回能及拾取，在 attack 分支扣能并调用 weapon.fire，wait 直接进入怪物阶段。player.energy、move_dir、attack_dir、dir 与日志随 state 回溯。Q 合并四个方向的 weapon.cells 并标记各格目标。core/forward.gd 的 rays 由玩家、怪物、预览共用。锁定格直接存入敌人字典，释放时不重算。

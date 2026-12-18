@@ -31,8 +31,12 @@ static func refresh(ui):
 				for p in AI.attack_area(run,f,d):
 					attacks[p] = true
 		if v.get("sight") or v.get("visible") or v.get("leash"):
-			for y in s.map.size():
-				for x in s.map[y].length():
+			var r = s.rules
+			var radius = maxi(r.sight,r.radius+r.leash) if r.limited and not f.wild else maxi(s.map.size(),s.map[0].length())
+			var origin = f.home if v.get("leash") and not f.wild else f.pos
+			if origin!=f.pos: radius += Nav.distance(origin,f.pos)
+			for y in range(maxi(0,origin.y-radius),mini(s.map.size(),origin.y+radius+1)):
+				for x in range(maxi(0,origin.x-radius),mini(s.map[y].length(),origin.x+radius+1)):
 					var p = Vector2i(x,y)
 					if v.get("sight") and Nav.in_range(s,f,p):
 						reach[p] = true
@@ -58,7 +62,7 @@ static func draw(ui):
 		ui.draw_circle(ui.cell(p)+Vector2(-8,8),3,Color("5fdbff"))
 	if ui.lab.layers.get("line"):
 		var y = ui.ORIGIN.y+ui.run.state.hunt.highest*30
-		ui.draw_dashed_line(Vector2(ui.ORIGIN.x,y),Vector2(ui.ORIGIN.x+900,y),Color(ui.VIOLET),3,8)
+		ui.draw_dashed_line(Vector2(ui.ORIGIN.x,y),Vector2(ui.ORIGIN.x+ui.run.state.map[0].length()*30,y),Color(ui.VIOLET),3,8)
 	for i in 6:
 		for p in data[i][0]:
 			var box = Rect2(ui.cell(p)-Vector2(13,13),Vector2(26,26))
@@ -93,6 +97,6 @@ static func labels(ui):
 		var p = ui.cell(f.pos)
 		if ui.intents and not moving.has(f.id):
 			ui.draw_circle(p+Vector2(-10,8),3,Color(ui.GOLD))
-		if ui.lab.layers.get("mode"):
+		if ui.lab.layers.get("mode") and ui.cam.scale>=0.65:
 			ui.rect(p.x-16,p.y-31,32,16,ui.INK)
 			ui.center(p.x,p.y-17,AI.MODES[f.mode],13,ui.WHITE)

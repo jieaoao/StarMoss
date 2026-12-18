@@ -87,10 +87,13 @@ func draw_hud():
 	label(90,52,"星苔遗迹",26,WHITE,true)
 	rect(212,28,2,28,RIM)
 	var heading = {"prep":"准备狂猎","active":"狂猎开始" if s.hunt.left==s.rules.hunt_duration else "狂猎中","rest":"狂猎结束"}.get(s.hunt.phase,"狂猎降临")
-	label(226,50,heading,22,VIOLET if s.hunt.phase=="active" else GOLD,true)
+	if s.board.is_empty():
+		label(226,50,heading,22,VIOLET if s.hunt.phase=="active" else GOLD,true)
+	else:
+		label(222,49,run.World.title(s.board),15,run.World.Config.COLORS[s.board.theme_id-1],true)
 	panel(350,26,88,32,"163638","235258")
-	center(394,48,"v0.5.0",16,TEAL,true)
-	button("stats",466,22,149,40,"Tab   角色属性")
+	center(394,48,"v0.6.0",16,TEAL,true)
+	button("stats",466,22,149,40,"C   角色属性")
 	Art.stamp(self,Art.BEAST,Vector2(665,24),2)
 	label(707,49,"存活敌人",17,MUTED)
 	label(789,50,"%02d" % s.foes.size(),23,RED,true)
@@ -123,6 +126,10 @@ func draw_hud():
 		rect(0,0,1280,800,"050916c9")
 		if overlay == "debug":
 			lab.panel_ui(self,s)
+		elif overlay in ["exit","facility"]:
+			preload("res://ui/world_ui.gd").dialog(self,s)
+		elif overlay in ["report","final"] and not s.board.is_empty():
+			preload("res://ui/world_ui.gd").report(self,s)
 		elif overlay=="complete" or overlay=="report":
 			draw_report(s)
 		elif overlay == "stats":
@@ -164,6 +171,10 @@ func draw_hunt(s):
 	var r = s.rules
 	var tone = {"normal":"959acc","prep":GOLD,"active":VIOLET,"rest":TEAL,"cool":MUTED}[h.phase]
 	panel(946,317,294,100,PANEL,tone if h.phase in ["prep","active"] else RIM)
+	if run.peaceful():
+		label(965,346,"安全区域 · 暂停狂猎与刷新",17,TEAL,true)
+		label(965,387,"前往首领图标按 F" if s.board.kind=="boss" and not s.defeated else "走到顶部出口继续",16,GOLD)
+		return
 	var name_text = run.Hunt.LABELS[h.phase]
 	var meter = "%d / %d" % [h.value,r.hunt_max]
 	var detail = "每步 +%d   击杀 +%d" % [r.hunt_step,r.hunt_kill]
@@ -193,7 +204,7 @@ func draw_hunt(s):
 		detail_size -= 1
 	label(964,390,detail,detail_size,WHITE)
 	if r.hunt_enabled:
-		center(1182,390,"%d/%d 轮" % [h.completed,r.hunt_goal],13 if h.completed>=100 or r.hunt_goal>=100 else 15,TEAL if s.complete else tone,true)
+		center(1182,390,("完成 %d 轮"%h.completed if not s.board.is_empty() else "%d/%d 轮" % [h.completed,r.hunt_goal]),13 if h.completed>=100 or r.hunt_goal>=100 else 15,TEAL if s.complete else tone,true)
 
 func draw_history(s):
 	var n = run.history.frames.size()
@@ -231,7 +242,7 @@ func draw_log(s):
 		if regular.get_string_size(previous,HORIZONTAL_ALIGNMENT_LEFT,-1,13).x<=254:
 			label(966,663,previous,13,MUTED)
 	if s.complete and not s.foes.any(func(f): return f.warning):
-		label(966,696,"测试完成 · Tab 查看战绩",16,TEAL,true)
+		label(966,696,"测试完成 · C 查看战绩",16,TEAL,true)
 	else:
 		var eta = 999
 		for foe in s.foes:
@@ -264,7 +275,7 @@ func draw_dialog(s):
 func draw_attributes(s):
 	panel(392,116,496,568,INK,RIM)
 	label(425,170,"巡光者  ·  等级 %d" % s.growth.level,24,GOLD,true)
-	button("stats",749,139,110,41,"Tab  关闭")
+	button("stats",749,139,110,41,"C  关闭")
 	label(425,213,"当前属性",17,MUTED)
 	label(706,213,"已选强化次数",17,MUTED)
 	var y = 250

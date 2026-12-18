@@ -18,7 +18,7 @@ const LIMITS = {
 	"hunt_period":[1,50],"hunt_warning":[1,100],"bonus_base":[0,999],
 	"kills_1":[1,999],"kills_2":[2,999],"kills_3":[3,999],
 	"gold_1":[0,999],"gold_2":[0,999],"gold_3":[0,999],
-	"spawn_distance":[1,999],"spawn_cap":[1,100],"wild_cap":[1,100],
+	"spawn_distance":[1,999],"spawn_cap":[1,1500],"wild_cap":[1,1500],
 	"spawn_interval":[1,999],"wild_interval":[1,999],
 	"spawn_min":[1,100],"spawn_max":[1,100],"wild_min":[1,100],"wild_max":[1,100]
 }

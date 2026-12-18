@@ -56,11 +56,14 @@ func number(s,key):
 func panel_ui(ui,s):
 	ui.panel(148,48,984,695,ui.INK,ui.RIM)
 	ui.label(186,101,"战斗调试",26,ui.GOLD,true)
-	ui.label(343,99,"调整参数或增删怪物会清空回溯。查看范围、加经验和金币不清空。",16,ui.MUTED)
+	ui.label(343,99,"修改参数或增删怪物会清空回溯。地图设置在生成时生效。",16,ui.MUTED)
 	ui.button("debug",986,69,108,43,"F2  关闭")
-	var tabs = ["玩家","怪物","行为","显示","能量","狂猎","刷新","奖励","快测"]
+	var tabs = ["玩家","怪物","行为","显示","能量","狂猎","刷新","奖励","快测","地图"]
 	for i in tabs.size():
-		ui.button("tab"+str(i),186+i*102,130,94,46,tabs[i],"on" if tab==i else "normal")
+		ui.button("tab"+str(i),186+i*91,130,85,46,tabs[i],"on" if tab==i else "normal")
+	if tab==9:
+		ui.atlas.panel(ui,s)
+		return
 	if tab==8:
 		quick_panel(ui,s)
 	elif tab not in [2,3]:
@@ -93,7 +96,7 @@ func panel_ui(ui,s):
 		elif tab==6:
 			toggle(ui,s,"spawn_enabled","无限刷新",654,400,392)
 			ui.label(190,493,spawn_info(ui,s),18,ui.TEAL,true)
-			ui.label(190,535,"正常与预警共用普通计时。狂猎重新计时，恢复停刷，冷却恢复普通刷新。",16,ui.MUTED)
+			ui.label(190,535,"此页上限只改当前区域，跨区数值在「地图 → 分布」设置。恢复期暂停刷新。",16,ui.MUTED)
 			ui.label(190,573,"按住 Shift 调整 10 点。刷新区域可在「显示」页查看。",16,ui.MUTED)
 		elif tab==7:
 			toggle(ui,s,"hunt_bonus","狂猎生存奖励",654,196,392)
@@ -143,6 +146,7 @@ func edit(run,id,fast):
 		rules.hunt_enabled = mode>=2
 		rules.spawn_enabled = mode%2==1
 		run.reset(rules)
+		run.state.debugged = true
 		target = -1
 		return MODES[mode]+" · 已按默认参数重开"
 	if id=="save":
@@ -153,6 +157,7 @@ func edit(run,id,fast):
 			return "没有可用的参数存档"
 		run.reset(profile.rules)
 		run.state.invincible = profile.invincible
+		run.state.debugged = id=="load"
 		target = -1
 		if profile.get("legacy",false):
 			return "已导入旧参数 · 原文件保留"

@@ -26,6 +26,7 @@ static func grant(s, amount):
 static func collect(s, events):
 	var pos = s.player.pos
 	if s.coins.has(pos):
+		s.stats.earned += s.coins[pos]
 		s.gold += s.coins[pos]
 		events.append({"type":"coin","amount":s.coins[pos]})
 		s.coins.erase(pos)
@@ -34,9 +35,11 @@ static func collect(s, events):
 		var amount = mini(s.rules.heal, s.rules.health - s.player.hp)
 		if amount <= 0:
 			return
+		s.stats.healed += amount
 		s.player.hp += amount
 		events.append({"type":"heal","amount":amount})
 	elif item in ["o","v"]:
+		s.stats["rare" if item=="v" else "blue"] += s.rules.rare_xp if item=="v" else s.rules.bean_xp
 		events.append({"type":"bean","xp":s.rules.rare_xp if item=="v" else s.rules.bean_xp})
 	else:
 		return
@@ -50,6 +53,7 @@ static func settle(s, events):
 				amount += event.xp
 			"kill":
 				amount += s.rules.kill_xp
+				s.stats.combat += s.rules.kill_xp
 	if amount:
 		var before = s.growth.level
 		grant(s, amount)

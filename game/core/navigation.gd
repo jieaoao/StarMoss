@@ -46,18 +46,19 @@ static func explore(run,origin,target=null,allowed=null,occupied=null):
 	var queue = [origin]
 	var parent = {origin:origin}
 	var cursor = 0
+	var adj = run.state.board.get("adj",{})
 	while cursor < queue.size():
 		var cell = queue[cursor]
 		cursor += 1
 		if cell==target:
 			break
-		for d in run.DIRS:
-			var p = cell+d
+		for d in (run.DIRS if adj.is_empty() else adj[cell]):
+			var p = cell+d if adj.is_empty() else d
 			if parent.has(p) or (allowed!=null and not allowed.has(p)):
 				continue
 			if occupied!=null and occupied.has(p) and p!=target:
 				continue
-			if run.can_cross(cell,p):
+			if not adj.is_empty() or run.can_cross(cell,p):
 				parent[p] = cell
 				queue.append(p)
 	return parent
@@ -74,9 +75,13 @@ static func territory(run,home):
 static func path(run,f,target,allowed=null):
 	if target==null or target==f.pos:
 		return []
-	var occupied = {}
-	for other in run.state.foes:
-		occupied[other.pos] = true
+	var occupied = run.occupancy
+	if occupied.is_empty():
+		occupied = {}
+		for other in run.state.foes:
+			occupied[other.pos] = true
+	elif allowed==null and run.paths!=null:
+		return run.paths.next(f.pos,target)
 	var tree = explore(run,f.pos,target,allowed,occupied)
 	if not tree.has(target):
 		return []

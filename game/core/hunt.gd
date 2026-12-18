@@ -60,6 +60,7 @@ static func enter(run,phase):
 	if phase=="active":
 		h.kills = 0
 		h.bonus = 0
+		s.contacts = {}
 		h.started += 1
 		expand(s)
 	if Spawn.policy(s)!=old_policy:

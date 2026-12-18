@@ -119,11 +119,18 @@ static func move(run,f,contacted,ram_ready):
 	if dest==s.player.pos:
 		Damage.collide(s,f,run.events,f)
 	else:
+		if run.paths!=null: run.paths.update(f.pos,dest)
+		run.occupancy.erase(f.pos)
+		run.occupancy[dest] = f
 		f.previous = f.pos
 		f.pos = dest
 
 static func advance(run,contacted,origin):
 	var s = run.state
+	if not s.board.is_empty():
+		run.paths = preload("res://core/paths.gd").new()
+		run.paths.setup(s)
+	for foe in s.foes: run.occupancy[foe.pos] = foe
 	var struck = {}
 	for e in run.events:
 		if e.type=="hit" and e.id!=0:
@@ -132,6 +139,7 @@ static func advance(run,contacted,origin):
 		if s.player.hp<=0:
 			break
 		var bumped = contacted==f.id
+		var prior_events = run.events.size()
 		var seen = observe(run,f,struck.has(f.id) or bumped)
 		if f.warning>0:
 			f.warning -= 1
@@ -155,3 +163,13 @@ static func advance(run,contacted,origin):
 			f.search -= 1
 			if f.search<=0:
 				calm(f)
+		if f.hp<=0:
+			run.occupancy.erase(f.pos)
+			if run.paths!=null: run.paths.occupied[f.pos.y*run.paths.width+f.pos.x] = 0
+		if f.wild:
+			for i in range(prior_events,run.events.size()):
+				var e = run.events[i]
+				if e.type=="collision" or (e.type=="strike" and s.player.pos in e.cells):
+					s.contacts[f.id] = true
+	run.occupancy.clear()
+	run.paths = null

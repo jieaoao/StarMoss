@@ -1,5 +1,16 @@
 extends RefCounted
 
+const World = preload("res://core/world.gd")
+var generation_ms = 0.0
+var legacy = true
+
+func campaign(map_seed=0,rules=null):
+	if not World.load_zone(self,World.Config.read_config(),World.spec(map_seed if map_seed else World.Dice.fresh()),false,false,rules):
+		push_warning("地图生成失败，已保留原场地。请检查 balance.cfg 的 world 段。")
+		return false
+	legacy = false
+	return true
+
 const Hunt = preload("res://core/hunt.gd")
 const Spawn = preload("res://core/spawning.gd")
 const Edges = preload("res://core/edges.gd")
@@ -13,6 +24,8 @@ const DIRS = [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]
 const Settings = preload("res://core/settings.gd")
 const Nav = preload("res://core/navigation.gd")
 
+var occupancy = {}
+var paths
 var state: Dictionary
 var history = History.new()
 var clock = Clock.new()
@@ -23,6 +36,9 @@ func _init():
 	reset()
 
 func reset(rules = null):
+	if not legacy:
+		campaign(0,rules)
+		return
 	if rules==null:
 		rules = Settings.defaults()
 	var rows = FileAccess.get_file_as_string("res://ruins.txt").replace("\r","").strip_edges().split("\n")
@@ -34,7 +50,9 @@ func start(rows, rules, edges = []):
 	state = {
 		"rules":rules.duplicate(true), "turn":0, "rng":rules.seed, "map":[], "edges":edges,
 		"hunt":Hunt.create(), "spawn_left":0, "complete":false,
-		"stats":{"moves":0,"shots":0,"misses":0,"waits":0,"damage":0},
+		"stats":{"moves":0,"shots":0,"misses":0,"waits":0,"damage":0,"blue":0,"rare":0,"combat":0,"healed":0,"earned":0},
+		"board":{},"past":{"started":0,"completed":0,"total":0},"baseline":{},"records":[],
+		"cleared":0,"stages_done":0,"defeated":false,"debugged":false,"contacts":{},
 		"growth":Growth.create(rules), "beans":{}, "gold":0, "coins":{},
 		"foes":[], "kills":0, "next_id":1, "invincible":false, "ended":false,
 		"player":{"id":0, "pos":Vector2i.ZERO, "hp":rules.health, "dir":Vector2i.UP, "move_dir":Vector2i.UP, "attack_dir":Vector2i.ZERO,
@@ -69,6 +87,7 @@ func can_cross(a: Vector2i,b: Vector2i) -> bool:
 	return walkable(a) and walkable(b) and Edges.open_between(state.edges,a,b)
 
 func foe_at(pos):
+	if not occupancy.is_empty(): return occupancy.get(pos)
 	for foe in state.foes:
 		if foe.pos == pos:
 			return foe
@@ -127,16 +146,26 @@ func resolve(dir: Vector2i,kind):
 		"wait":
 			state.stats.waits += 1
 	Hunt.expand(state)
+	if state.hunt.phase=="active":
+		for e in events:
+			if e.type=="collision" and contacted>0 and e.get("wild",false): state.contacts[contacted] = true
 	Pursuit.advance(self,contacted,origin)
 	Growth.settle(state,events)
 	Hunt.expand(state)
 	if hero.hp>0:
 		Spawn.advance(self)
-	Hunt.advance(self,state.kills-kills_before)
+	var prior_gold = state.gold
+	if not peaceful():
+		Hunt.advance(self,state.kills-kills_before)
+	state.stats.earned += state.gold-prior_gold
 	check_goal()
 	summarize(kind,dir,hero.energy-previous_energy,hero.pos!=origin)
 
+func peaceful():
+	return not state.board.is_empty() and state.board.kind!="field"
+
 func check_goal():
+	if not state.board.is_empty(): return
 	var s = state
 	if s.complete or s.player.hp<=0:
 		return
@@ -230,7 +259,7 @@ func finish():
 func forecast():
 	var original = state
 	var previous = events
-	state = original.duplicate(true)
+	state = History.snapshot(original)
 	events = []
 	Pursuit.advance(self, -1, state.player.pos)
 	var result = events
@@ -241,6 +270,7 @@ func forecast():
 func debug_edit(key, delta = 0) -> bool:
 	if state.ended or state.player.hp<=0:
 		return false
+	if peaceful() and key in ["spawn","begin","meter","boost","prepare","batch"]: return false
 	var r = state.rules
 	match key:
 		"zero","boost","meter","prepare","begin","stop","skip_rest","skip_cool":
@@ -257,9 +287,11 @@ func debug_edit(key, delta = 0) -> bool:
 				return false
 			state.foes = kept
 		"xp":
+			state.debugged = true
 			Growth.grant(state,r.debug_xp)
 			return true
 		"gold":
+			state.debugged = true
 			state.gold += r.debug_gold
 			return true
 		"spawn":
@@ -339,5 +371,6 @@ func debug_edit(key, delta = 0) -> bool:
 	history.clear()
 	events.clear()
 	state.previous_log = []
+	state.debugged = true
 	state.log = ["调试已生效，历史已清空。"]
 	return true

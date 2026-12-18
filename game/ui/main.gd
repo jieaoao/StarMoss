@@ -8,6 +8,14 @@ const DIRECTIONS = {
 	KEY_UP:Vector2i.UP, KEY_W:Vector2i.UP, KEY_LEFT:Vector2i.LEFT, KEY_A:Vector2i.LEFT,
 	KEY_DOWN:Vector2i.DOWN, KEY_S:Vector2i.DOWN, KEY_RIGHT:Vector2i.RIGHT, KEY_D:Vector2i.RIGHT
 }
+const WorldUI = preload("res://ui/world_ui.gd")
+var atlas = preload("res://ui/atlas.gd").new()
+var cam = preload("res://ui/camera.gd").new()
+var fixed_test = false
+var transition = ""
+var fade = 0.0
+var picked = ""
+var drawing_world = false
 var arena = Arena.new()
 var audio = Audio.new()
 var old_positions = {}
@@ -18,11 +26,14 @@ var prediction = []
 
 func _ready():
 	run = RunModel.new()
+	if not fixed_test: run.campaign()
 	arena.run = run
+	arena.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	arena.position = ORIGIN
 	arena.show_behind_parent = true
 	add_child(arena)
 	add_child(audio)
+	reset_view()
 	refresh()
 	get_window().min_size = Vector2i(800,500)
 	mouse_default_cursor_shape = Control.CURSOR_ARROW
@@ -36,6 +47,7 @@ func _ready():
 
 func _process(delta):
 	energy_flash = maxf(0,energy_flash-delta*3.5)
+	if transition: queue_redraw()
 	if age < 1.2:
 		age += delta
 		queue_redraw()
@@ -46,7 +58,32 @@ func zone_at(pos):
 			return id
 	return ""
 
+func reset_view():
+	cam.reset(run.state)
+	arena.size = cam.extent
+	lab.target = -1
+	picked = ""
+	old_positions.clear()
+	animate("","")
+	arena.queue_redraw()
+	atlas.sync(run.state)
+
+func adjust_camera():
+	cam.sync(run.state)
+	arena.position = cam.offset
+	if arena.scale.x!=cam.scale or arena.small!=(cam.scale<0.65 and not run.state.board.is_empty()):
+		arena.scale = Vector2.ONE*cam.scale
+		arena.small = cam.scale<0.65 and not run.state.board.is_empty()
+		arena.queue_redraw()
+	queue_redraw()
+
 func _input(event):
+	if transition: return
+	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_MIDDLE and not event.pressed: cam.dragging = false
+	if overlay=="debug" and lab.tab==9 and atlas.key_input(self,event): return
+	if overlay=="" and cam.input(event,run.state):
+		adjust_camera()
+		return
 	if event is InputEventMouseMotion:
 		var id = zone_at(event.position)
 		if hover != id:
@@ -56,7 +93,9 @@ func _input(event):
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		var id = zone_at(event.position)
 		if overlay=="" and id=="":
-			var pos = Vector2i(((event.position-ORIGIN)/Arena.TILE).floor())
+			if not cam.FRAME.has_point(event.position): return
+			var pos = cam.tile(event.position)
+			picked = WorldUI.describe(run,pos)
 			var f = run.foe_at(pos)
 			lab.target = f.id if f and f.id!=lab.target else -1
 			refresh()
@@ -68,7 +107,9 @@ func _input(event):
 			step(DIRECTIONS[code],"attack" if code in [KEY_UP,KEY_LEFT,KEY_DOWN,KEY_RIGHT] else "move")
 		elif overlay=="" and code==KEY_SPACE:
 			step(Vector2i.ZERO,"wait")
-		elif code == KEY_TAB:
+		elif code==KEY_F and overlay=="":
+			interact()
+		elif code == KEY_C:
 			command("stats")
 		elif code == KEY_U:
 			command("reward")
@@ -89,7 +130,68 @@ func _input(event):
 		elif code in [KEY_ENTER,KEY_KP_ENTER]:
 			command("claim" if overlay=="reward" else ("end" if overlay == "dead" else "again"))
 
+func interact():
+	var s = run.state
+	if s.board.is_empty() or s.player.hp<=0: return
+	if s.board.exits.has(s.player.pos):
+		if s.board.kind=="boss" and not s.defeated:
+			animate("","先到首领图标按 F 模拟击败")
+		else:
+			overlay = "exit"
+	elif s.board.nodes.has(s.player.pos):
+		overlay = "facility"
+	queue_redraw()
+
+func travel():
+	var s = run.state
+	transition = run.World.title(s.board.exits[s.player.pos])
+	overlay = ""
+	var tween = create_tween()
+	tween.tween_property(self,"fade",1.0,0.16)
+	await tween.finished
+	if run.World.travel(run):
+		reset_view()
+		refresh()
+	else:
+		transition = ""
+		fade = 0
+		animate("","生成失败，已保留原区域")
+		return
+	await get_tree().create_timer(0.24).timeout
+	tween = create_tween()
+	tween.tween_property(self,"fade",0.0,0.18)
+	await tween.finished
+	transition = ""
+	if run.state.ended: overlay = "final"
+	queue_redraw()
+
 func command(id):
+	if overlay=="final":
+		if id=="again":
+			run.campaign()
+			reset_view()
+			overlay = ""
+			refresh()
+		elif id in ["next_record","prev_record"]:
+			atlas.page += 1 if id=="next_record" else -1
+			queue_redraw()
+		return
+	if overlay in ["exit","facility"]:
+		if id=="again":
+			if overlay=="exit":
+				travel()
+				return
+			if run.state.board.nodes.get(run.state.player.pos)=="首领":
+				run.state.defeated = true
+				animate("","模拟击败首领 · 顶部出口已开放")
+		elif id!="cancel": return
+		overlay = ""
+		refresh()
+		return
+	if overlay=="report" and id in ["next_record","prev_record"]:
+		atlas.page += 1 if id=="next_record" else -1
+		queue_redraw()
+		return
 	if id == "":
 		return
 	if overlay == "" and id not in ["unselect","stats","debug","reward","audio","undo","reset","range","intent","cancel"]:
@@ -133,6 +235,7 @@ func command(id):
 			animate("","")
 		"undo":
 			if run.rewind():
+				picked = ""
 				overlay = ""
 				arena.queue_redraw()
 				animate("rewind","已回溯 1 步")
@@ -142,8 +245,9 @@ func command(id):
 			if overlay in ["complete","report"]:
 				overlay = ""
 			elif overlay in ["ended","reset"]:
-				run.reset()
-				lab.target = -1
+				if fixed_test: run.reset()
+				else: run.campaign()
+				reset_view()
 				arena.queue_redraw()
 				overlay = ""
 				animate("","")
@@ -163,11 +267,16 @@ func command(id):
 			animate("","假设原地不动 · 圆点表示不移动" if intents else "")
 		_:
 			if overlay == "debug":
-				animate("",lab.edit(run,id,Input.is_key_pressed(KEY_SHIFT)))
+				var before = run.state
+				var msg = atlas.edit(self,id) if id.begins_with("map_") else lab.edit(run,id,Input.is_key_pressed(KEY_SHIFT))
+				if not is_same(before,run.state): reset_view()
+				if not id.begins_with("map_"): atlas.entering = false
+				animate("",msg)
 				arena.queue_redraw()
 	refresh()
 
 func refresh():
+	adjust_camera()
 	if not lab.focus(run.state):
 		lab.target = -1
 	prediction = run.forecast() if intents else []
@@ -175,6 +284,7 @@ func refresh():
 	queue_redraw()
 
 func step(dir,kind):
+	picked = ""
 	old_positions.clear()
 	var s = run.state
 	old_positions[0] = s.player.pos
@@ -202,6 +312,8 @@ func step(dir,kind):
 			energy_flash = 1.0
 		if not s.player.hp:
 			overlay = "dead"
+		elif not s.board.is_empty() and s.player.pos!=old_positions[0] and s.board.exits.has(s.player.pos):
+			interact()
 		elif run.events.any(func(e): return e.type=="complete"):
 			overlay = "complete"
 	refresh()
@@ -216,7 +328,8 @@ func animate(cue, message):
 	queue_redraw()
 
 func cell(pos):
-	return ORIGIN + Vector2(pos)*Arena.TILE + Vector2(15,15)
+	var local = Vector2(pos)*Arena.TILE + Vector2(15,15)
+	return ORIGIN+local if drawing_world else cam.offset+local*cam.scale
 
 func location(actor):
 	if effect in ["move","hit","kill","hurt"]:
@@ -233,7 +346,30 @@ func _draw():
 		return
 	var s = run.state
 	var hero = s.player
+	drawing_world = true
+	var shift = cam.offset-ORIGIN*cam.scale
+	draw_set_transform(shift,0,Vector2.ONE*cam.scale)
+	atlas.draw_layers(self)
 	Overlay.draw(self)
+	WorldUI.landmarks(self)
+	if arena.small:
+		WorldUI.mini(self)
+	else:
+		draw_actors(s,hero)
+	drawing_world = false
+	draw_set_transform(Vector2.ZERO)
+	WorldUI.frame(self)
+	draw_hud()
+	if hint and age < 1.1 and overlay in ["","debug"]:
+		var x = 640 if overlay else 481
+		var y = 698 if overlay else 734
+		panel(x-205,y,410,40,INK,RIM)
+		center(x,y+26,hint,16,TEAL)
+	if transition:
+		rect(0,0,1280,800,Color(INK,fade))
+		center(640,408,transition,32,Color(GOLD,fade),true)
+
+func draw_actors(s,hero):
 	draw_items(s)
 	if age < 0.23 and effect in ["move","hit","kill","hurt"]:
 		for e in run.events:
@@ -283,12 +419,6 @@ func _draw():
 			if e.type=="attack":
 				var tip = at+Vector2(e.dir)*14
 				draw_circle(tip,5,Color(TEAL,1.0-age/0.23))
-	draw_hud()
-	if hint and age < 1.1 and overlay in ["","debug"]:
-		var x = 640 if overlay else 481
-		var y = 698 if overlay else 734
-		panel(x-155,y,310,40,INK,RIM)
-		center(x,y+26,hint,16,TEAL)
 
 func draw_effects():
 	if age > 0.46:
@@ -317,9 +447,9 @@ const Overlay = preload("res://ui/overlay.gd")
 var markings = []
 
 func sprite(art,pt,flip=false):
-	draw_set_transform(pt,0,Vector2(0.75,0.75))
+	draw_set_transform(cam.offset+(pt-ORIGIN)*cam.scale,0,Vector2.ONE*0.75*cam.scale)
 	Art.stamp(self,art,Vector2(-16,-16),2,null,flip)
-	draw_set_transform(Vector2.ZERO)
+	draw_set_transform(cam.offset-ORIGIN*cam.scale,0,Vector2.ONE*cam.scale)
 
 func draw_items(s):
 	for pos in s.beans:

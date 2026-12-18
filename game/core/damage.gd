@@ -22,7 +22,7 @@ static func collide(s, foe, events, attacker):
 	# Capture both values before applying either hit, including lethal trades.
 	var to_player = s.rules.enemy_ram
 	var to_monster = s.rules.ram
-	events.append({"type":"collision","attacker":attacker.id,
+	events.append({"type":"collision","wild":foe.wild,"attacker":attacker.id,
 		"dir":(foe.pos-s.player.pos) if attacker.id==0 else (s.player.pos-foe.pos)})
 	hit(s, s.player, to_player, events, "collision")
 	hit(s, foe, to_monster, events, "collision")
