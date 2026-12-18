@@ -81,8 +81,10 @@ static func frame(ui):
 	var pos = s.player.pos
 	if b.nodes.has(pos): info = "F  交互 · "+b.nodes[pos]
 	if b.exits.has(pos): info = "F  查看出口"
-	if not info: info = "Tab 全图   滚轮缩放   中键拖动   Home 跟随"
-	ui.label(509,739,info,15,ui.GOLD if info.begins_with("F") else ui.MUTED)
+	if not info:
+		info = "Tab 全图   滚轮缩放   中键拖动" if ui.cam.follow else "自由视角   X 恢复跟随   Tab 全图"
+		info += "   %d%%"%roundi(ui.cam.scale*100)
+	ui.label(509,739,info,15,ui.GOLD if info.begins_with("F") or not ui.cam.follow else ui.MUTED)
 	if ui.arena.small:
 		for p in b.nodes:
 			var pt = ui.cell(p)

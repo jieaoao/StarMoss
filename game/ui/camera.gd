@@ -33,10 +33,13 @@ func tile(point):
 
 func input(event,s):
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode==KEY_HOME:
-			reset(s)
+		if event.keycode==KEY_X and not event.is_command_or_control_pressed() and not event.alt_pressed:
+			dragging = false
+			follow = true
+			sync(s)
 			return true
 		if event.keycode==KEY_TAB:
+			dragging = false
 			if not overview:
 				saved = scale
 			overview = not overview
@@ -51,13 +54,14 @@ func input(event,s):
 		if event.pressed and FRAME.has_point(event.position) and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 			var ratio = 1.18 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1/1.18
 			var zoom = clampf(scale*ratio,fit(),maxf(3,fit()))
-			offset = event.position-(event.position-offset)*zoom/scale
+			if not follow:
+				offset = event.position-(event.position-offset)*zoom/scale
+			if not overview and is_equal_approx(zoom,fit()): saved = scale
 			scale = zoom
-			follow = false
 			overview = is_equal_approx(scale,fit())
 			sync(s)
 			return true
-	if event is InputEventMouseMotion and dragging:
+	if event is InputEventMouseMotion and dragging and event.relative!=Vector2.ZERO:
 		offset += event.relative
 		follow = false
 		sync(s)

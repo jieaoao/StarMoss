@@ -43,7 +43,7 @@ func maps():
 	check(W.load_zone(run,c,W.spec(148),false),"two gates")
 	var b = run.state.board
 	check(b.exits.size()==2 and b.exits.values()[0].theme_id!=b.exits.values()[1].theme_id,"distinct")
-	check(b.nodes.values().count("商店")==2 and run.state.rules.spawn_cap==120 and run.state.rules.wild_cap==180,"standard")
+	check(b.nodes.values().count("商店")==2 and b.w==40 and b.h==75 and run.state.foes.size()==80 and run.state.rules.spawn_cap==107 and run.state.rules.wild_cap==160,"standard")
 	for p in b.exits:
 		W.load_zone(run,c,W.spec(148),false)
 		run.state.player.pos = p

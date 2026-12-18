@@ -67,7 +67,7 @@ func panel(ui,s):
 		0:
 			for i in C.SIZES.size():
 				var size = C.SIZES[i]
-				ui.button("map_size"+str(i),186+i*152,235,144,36,"%d × %d"%[size.x,size.y],"on" if Vector2i(pending.w,pending.h)==size else "normal")
+				ui.button("map_size"+str(i),186+i*126,235,118,36,"%d × %d"%[size.x,size.y],"on" if Vector2i(pending.w,pending.h)==size else "normal")
 			ui.button("map_fixed",947,235,145,36,"手工图重开")
 			fields(ui,SIZE,285,3)
 			ui.button("map_seed",186,411,270,40,"输入种子  "+(digits+"_" if entering else str(draft.seed)),"on" if entering else "normal")

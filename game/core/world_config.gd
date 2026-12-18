@@ -2,7 +2,7 @@ extends RefCounted
 
 const THEMES = ["星苔","荧光","紫晶","余烬","砂岩","深海"]
 const COLORS = ["65edac","74bbff","cf92ff","ff906e","ffdb80","5aebe3"]
-const SIZES = [Vector2i(30,21),Vector2i(30,45),Vector2i(45,75),Vector2i(60,90),Vector2i(90,120)]
+const SIZES = [Vector2i(30,21),Vector2i(30,45),Vector2i(40,75),Vector2i(45,75),Vector2i(60,90),Vector2i(90,120)]
 const BOUNDS = {
 	"w":[15,120],"h":[15,150],"stages":[1,9],"zones":[1,9],"roads":[1,10],
 	"branches":[0,100],"walls":[0,80],"loops":[0,100],"dead":[0,100],"narrow":[0,100],

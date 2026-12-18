@@ -2,7 +2,7 @@ extends SceneTree
 const Run = preload("res://core/run.gd")
 func _init():
 	var run = Run.new()
-	for index in [2,4]:
+	for index in [2,5]:
 		var c = run.World.Config.read_config()
 		c.w = run.World.Config.SIZES[index].x
 		c.h = run.World.Config.SIZES[index].y

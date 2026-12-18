@@ -8,7 +8,7 @@ func mouse(button,down):
 	root.push_input(e,true)
 
 func shot(id):
-	await capture("v060_"+id)
+	await capture("v061_"+id)
 
 func benchmark():
 	var start = Time.get_ticks_usec()
@@ -31,7 +31,7 @@ func test():
 			var rgb = pic.get_pixel(x,y).to_html(false)
 			pixels[rgb] = pixels.get(rgb,0)+1
 	check(pixels.get("090e1a",0)<2000,"floor visible at spawn")
-	check(run.state.foes.size()==90 and run.state.board.h==75,"default")
+	check(run.state.foes.size()==80 and run.state.board.w==40 and run.state.board.h==75,"default")
 	press(KEY_F2)
 	await tap("tab9")
 	await tap("map_seed")
@@ -64,11 +64,25 @@ func test():
 	press(KEY_TAB)
 	await shot("route")
 	await benchmark()
-	check(game.cam.overview and game.cam.FRAME.has_point(game.cell(Vector2i.ZERO)) and game.cam.FRAME.has_point(game.cell(Vector2i(44,74))),"fit")
+	check(game.cam.overview and game.cam.FRAME.has_point(game.cell(Vector2i.ZERO)) and game.cam.FRAME.has_point(game.cell(Vector2i(39,74))),"fit")
 	click(game.cell(run.state.foes[3].pos))
 	check(game.lab.target==run.state.foes[3].id,"select")
 	click(game.cell(run.state.player.pos))
 	press(KEY_TAB)
+	mouse(MOUSE_BUTTON_WHEEL_UP,true)
+	var follow_zoom = game.cam.scale
+	check(follow_zoom>1 and game.cam.follow,"wheel keeps following")
+	var player = run.state.player.pos
+	check(is_equal_approx(game.cell(player).x,game.cam.FRAME.get_center().x),"zoom centered on player")
+	press(KEY_D)
+	check(run.state.player.pos==player+Vector2i.RIGHT and is_equal_approx(game.cell(run.state.player.pos).x,game.cam.FRAME.get_center().x),"follow after move")
+	press(KEY_Z)
+	check(game.cam.follow and game.cam.scale==follow_zoom and run.state==before,"follow after rewind")
+	press(KEY_TAB)
+	press(KEY_TAB)
+	check(game.cam.follow and game.cam.scale==follow_zoom,"tab restores zoom")
+	mouse(MOUSE_BUTTON_WHEEL_DOWN,true)
+	check(game.cam.follow and is_equal_approx(game.cam.scale,1.0),"zoom out keeps following")
 	mouse(MOUSE_BUTTON_WHEEL_UP,true)
 	var old = game.cam.offset
 	mouse(MOUSE_BUTTON_MIDDLE,true)
@@ -79,8 +93,16 @@ func test():
 	mouse(MOUSE_BUTTON_MIDDLE,false)
 	check(game.cam.scale>1 and game.cam.offset!=old and not game.cam.follow,"zoom and pan")
 	await shot("zoom")
-	press(KEY_HOME)
-	check(game.cam.follow and game.cam.scale==1 and before==run.state and not run.history.frames.size(),"pure")
+	var cursor = Vector2(412,391)
+	var anchor = (cursor-game.cam.offset)/game.cam.scale
+	mouse(MOUSE_BUTTON_WHEEL_UP,true)
+	var free_zoom = game.cam.scale
+	check(not game.cam.follow and free_zoom>follow_zoom and anchor.is_equal_approx((cursor-game.cam.offset)/free_zoom),"free zoom under pointer")
+	press(KEY_X)
+	check(game.cam.follow and game.cam.scale==free_zoom and is_equal_approx(game.cell(player).x,game.cam.FRAME.get_center().x),"X keeps free zoom")
+	mouse(MOUSE_BUTTON_WHEEL_DOWN,true)
+	check(game.cam.follow and is_equal_approx(game.cam.scale,follow_zoom) and before==run.state and not run.history.frames.size(),"pure")
+	await shot("follow")
 	press(KEY_F2)
 	await tap("map_view_hot")
 	await tap("map_view_shortest")
@@ -95,7 +117,7 @@ func test():
 	press(KEY_ESCAPE)
 	check(not game.overlay and n==run.history.frames.size(),"free view")
 	press(KEY_F2)
-	await tap("map_size4")
+	await tap("map_size5")
 	await tap("map_apply")
 	press(KEY_ESCAPE)
 	press(KEY_TAB)
