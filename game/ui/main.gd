@@ -204,8 +204,13 @@ func cell(pos):
 	return ORIGIN + Vector2(pos)*Arena.TILE + Vector2(15,15)
 
 func location(actor):
-	if effect in ["move","hit","kill","hurt"] and age < 0.1 and old_positions.has(actor.id):
-		return cell(old_positions[actor.id]).lerp(cell(actor.pos),1.0-pow(1.0-age*10,3)).round()
+	if effect in ["move","hit","kill","hurt"]:
+		if age < 0.1 and old_positions.has(actor.id):
+			return cell(old_positions[actor.id]).lerp(cell(actor.pos),1.0-pow(1.0-age*10,3)).round()
+		if actor.id!=0 and age>=0.1 and age<0.34:
+			for e in run.events:
+				if e.type=="collision" and e.attacker==actor.id:
+					return cell(actor.pos)+Vector2(e.dir)*round(10*sin(PI*(age-0.1)/0.24))
 	return cell(actor.pos)
 
 func _draw():
@@ -264,10 +269,16 @@ func draw_effects():
 		draw_rect(Rect2(ORIGIN,Vector2(900,630)),Color(RED if effect=="hurt" else TEAL,alpha*0.18))
 	if effect not in ["move","hit","kill","hurt"]:
 		return
+	var hits = {}
 	for e in run.events:
 		if e.type == "hit":
 			var pos = cell(e.pos)
-			center(pos.x,pos.y-14-age*47,"-%d" % e.loss if e.loss else "无敌",21,Color(RED if e.id==0 else GOLD,alpha),true)
+			var offset = hits.get(e.id,0)
+			hits[e.id] = offset+1
+			var amount = "-%d" % e.loss if e.loss else "无敌"
+			if e.source=="collision":
+				amount = "撞"+amount
+			center(pos.x,pos.y-14-age*47-offset*21,amount,18,Color(RED if e.id==0 else GOLD,alpha),true)
 		elif e.type == "kill":
 			for i in 8:
 				var spot = cell(e.pos)+Vector2.from_angle(i*PI/4)*(7+age*54)

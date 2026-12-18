@@ -79,15 +79,15 @@ func resolve(dir: Vector2i):
 	var contacted = -1
 	if foe:
 		contacted = foe.id
-		Damage.collide(state, foe, events)
+		Damage.collide(state, foe, events, hero)
 	if hero.hp > 0 and not foe_at(dest):
 		hero.pos = dest
 		hero.dir = dir
 		Growth.collect(state,events)
 		weapon.on_move(self, dir, origin)
-	Pursuit.advance(self, contacted)
+	Pursuit.advance(self, contacted, origin)
 	Growth.settle(state,events)
-	summarize(contacted != -1)
+	summarize()
 
 func claim(index: int) -> bool:
 	if not Growth.apply_choice(state,index):
@@ -96,25 +96,43 @@ func claim(index: int) -> bool:
 	events.clear()
 	return true
 
-func summarize(bumped):
+func summarize():
 	var dealt = 0
 	var received = 0
+	var ram_dealt = 0
+	var ram_received = 0
+	var bumped = false
+	var incoming = 0
 	var kills = 0
 	for event in events:
 		if event.type == "kill":
 			kills += 1
+		elif event.type == "collision":
+			if event.attacker == 0:
+				bumped = true
+			else:
+				incoming += 1
 		elif event.type == "hit":
-			if event.id == 0:
+			if event.source == "collision":
+				if event.id == 0:
+					ram_received += event.loss
+				else:
+					ram_dealt += event.loss
+			elif event.id == 0:
 				received += event.loss
 			else:
 				dealt += event.loss
 	var parts = []
-	if bumped:
-		parts.append("撞击")
 	if dealt:
-		parts.append("伤害 %d" % dealt)
+		parts.append("普攻%d" % dealt)
+	if bumped:
+		parts.append("你撞怪")
+	if incoming:
+		parts.append("怪撞你" if incoming==1 else "%d怪撞你" % incoming)
+	if bumped or incoming:
+		parts.append("你−%d 怪−%d" % [ram_received,ram_dealt])
 	if received:
-		parts.append("受伤 %d" % received)
+		parts.append("敌攻−%d" % received)
 	if kills:
 		parts.append("击杀 %d" % kills)
 	for event in events:
@@ -148,7 +166,7 @@ func forecast():
 	var previous = events
 	state = original.duplicate(true)
 	events = []
-	Pursuit.advance(self, -1)
+	Pursuit.advance(self, -1, state.player.pos)
 	var result = events
 	state = original
 	events = previous

@@ -71,12 +71,12 @@ static func observe(run,f,struck):
 			f.mode = "search"
 	return false
 
-static func prepare(run,f,seen):
+static func prepare(run,f,seen,ram_ready):
 	var r = run.state.rules
 	if f.last==null or not r.attacks:
 		return false
 	f.charge = mini(r.charge_time,f.charge+1) if r.charging else r.charge_time
-	if not seen or f.charge<r.charge_time:
+	if ram_ready or not seen or f.charge<r.charge_time:
 		return false
 	for d in run.DIRS:
 		var cells = attack_area(run,f,d)
@@ -88,7 +88,7 @@ static func prepare(run,f,seen):
 			return true
 	return false
 
-static func move(run,f,contacted):
+static func move(run,f,contacted,ram_ready):
 	var s = run.state
 	if f.mode=="return" and f.area.has(f.pos):
 		f.mode = "patrol"
@@ -110,14 +110,19 @@ static func move(run,f,contacted):
 			f.goal = null
 		return
 	var dest = steps[0]
+	# The player has priority on a newly occupied tile. No pursuit arrow or
+	# collision for a blocked step. Keep the move ready for the next action.
+	if dest==s.player.pos and not ram_ready:
+		f.wait = 1
+		return
 	run.events.append({"type":"pursue","id":f.id,"from":f.pos,"to":dest})
 	if dest==s.player.pos:
-		Damage.collide(s,f,run.events)
+		Damage.collide(s,f,run.events,f)
 	else:
 		f.previous = f.pos
 		f.pos = dest
 
-static func advance(run,contacted):
+static func advance(run,contacted,origin):
 	var s = run.state
 	var struck = {}
 	for e in run.events:
@@ -137,8 +142,13 @@ static func advance(run,contacted):
 			if not bumped and s.player.pos in f.locked:
 				Damage.hit(s,s.player,s.rules.enemy_power,run.events)
 			unlock(f)
-		elif not prepare(run,f,seen):
-			move(run,f,bumped)
+		else:
+			# Only a foe already next to a stationary player may ram. A due
+			# collision takes priority over starting a new warning, not an old lock.
+			var ram_ready = (not bumped and s.rules.movement and f.wait<=1
+				and origin==s.player.pos and run.can_cross(f.pos,origin))
+			if not prepare(run,f,seen,ram_ready and s.rules.collision):
+				move(run,f,bumped,ram_ready)
 		if f.mode=="search":
 			f.search -= 1
 			if f.search<=0:
