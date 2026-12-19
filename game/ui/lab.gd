@@ -12,7 +12,6 @@ const ENEMY = {"enemy_health":"生命上限","enemy_power":"主动攻击伤害",
 const SWITCHES = {"patrol":"怪物巡逻","limited":"仇恨范围限制","occlusion":"墙挡视野","attacks":"主动攻击","charging":"攻击需充能","movement":"怪物移动","collision":"碰撞伤害","invincible":"玩家无敌"}
 const LAYERS = {"area":"巡逻区域","sight":"感知范围","visible":"实际视野","leash":"脱战边界","route":"移动路线","attack":"攻击范围","warning":"锁定预警","charge":"充能条","mode":"行为状态","line":"狂猎分界线","spots":"合法刷新区域"}
 var layers = {"warning":true,"charge":true}
-var profile_path = preload("res://core/settings.gd").PROFILE
 var target = -1
 var tab = 0
 
@@ -55,12 +54,16 @@ func number(s,key):
 
 func panel_ui(ui,s):
 	ui.panel(148,48,984,695,ui.INK,ui.RIM)
-	ui.label(186,101,"战斗调试",26,ui.GOLD,true)
-	ui.label(343,99,"修改参数或增删怪物会清空回溯。地图设置在生成时生效。",16,ui.MUTED)
+	ui.label(186,101,"调试中心",26,ui.GOLD,true)
+	ui.label(343,99,"R 保留参数重开    ·    修改战斗参数会清空回溯",16,ui.MUTED)
+	ui.label(777,99,ui.profiles.status,15,ui.RED if ui.profiles.failed else ui.TEAL)
 	ui.button("debug",986,69,108,43,"F2  关闭")
-	var tabs = ["玩家","怪物","行为","显示","能量","狂猎","刷新","奖励","快测","地图"]
+	var tabs = ["玩家","怪物","行为","显示","能量","狂猎","刷新","奖励","快测","地图","存档"]
 	for i in tabs.size():
-		ui.button("tab"+str(i),186+i*91,130,85,46,tabs[i],"on" if tab==i else "normal")
+		ui.button("tab"+str(i),186+i*83,130,77,46,tabs[i],"on" if tab==i else "normal")
+	if tab==10:
+		ui.profiles.panel(ui)
+		return
 	if tab==9:
 		ui.atlas.panel(ui,s)
 		return
@@ -96,7 +99,7 @@ func panel_ui(ui,s):
 		elif tab==6:
 			toggle(ui,s,"spawn_enabled","无限刷新",654,400,392)
 			ui.label(190,493,spawn_info(ui,s),18,ui.TEAL,true)
-			ui.label(190,535,"此页上限只改当前区域，跨区数值在「地图 → 分布」设置。恢复期暂停刷新。",16,ui.MUTED)
+			ui.label(190,535,"手调上限会保留。调整地图分布的上限或切换密度模式可解除覆盖。",16,ui.MUTED)
 			ui.label(190,573,"按住 Shift 调整 10 点。刷新区域可在「显示」页查看。",16,ui.MUTED)
 		elif tab==7:
 			toggle(ui,s,"hunt_bonus","狂猎生存奖励",654,196,392)
@@ -109,7 +112,7 @@ func panel_ui(ui,s):
 			ui.button("empty",856,196,188,46,"清空能量")
 			ui.button("infinite_energy",654,260,390,46,"无限能量    "+("开" if s.rules.infinite_energy else "关"),"on" if s.rules.infinite_energy else "normal")
 			ui.label(654,351,"无限能量下，攻击仍消耗一次行动。",17,ui.TEAL)
-			ui.label(654,389,"初始能量在保存并载入新局后生效。",17,ui.MUTED)
+			ui.label(654,389,"初始能量在下次重开时生效。",17,ui.MUTED)
 			ui.label(654,426,"当前能量只影响本局。",17,ui.MUTED)
 			ui.label(190,577,"按住 Shift 点击可调 10 点。等待、碰撞和击杀都不额外回能。",16,ui.MUTED)
 		else:
@@ -128,40 +131,18 @@ func panel_ui(ui,s):
 		else:
 			ui.label(186,500,"关闭充能后可直接锁定。关闭仇恨范围限制后忽略感知和脱战距离，墙挡视野仍可单独切换。",16,ui.MUTED)
 	ui.rect(186,594,908,1,ui.RIM)
-	for i in 5:
-		ui.button(["spawn","clear","save","load","defaults"][i],186+i*184,610,172,47,["生成测试怪","清除测试怪","保存参数","载入并重开","默认并重开"][i])
-	ui.label(186,690,"保存当前战斗属性和行为开关，含强化后的数值。重开时满血，金币、经验、地图进度不保存。",16,ui.MUTED)
+	for i in 4:
+		ui.button(["spawn","clear","open_slots","restart_current"][i],186+i*230,610,218,47,["生成测试怪","清除测试怪","预设存档","R   按当前参数重开"][i],"on" if i==2 else "normal")
+	ui.label(186,687,"重开保留基础参数、地图设置和调试开关。局内强化、金币、经验、伤势与回溯清空。",16,ui.MUTED)
 
 func edit(run,id,fast):
 	if id.begins_with("tab"):
-		tab = int(id.right(1))
+		tab = int(id.trim_prefix("tab"))
 		return ""
 	if id.begins_with("view_"):
 		var key = id.trim_prefix("view_")
 		layers[key] = not layers.get(key,false)
 		return ""
-	if id.begins_with("preset"):
-		var mode = int(id.right(1))
-		var rules = run.Settings.defaults()
-		rules.hunt_enabled = mode>=2
-		rules.spawn_enabled = mode%2==1
-		run.reset(rules)
-		run.state.debugged = true
-		target = -1
-		return MODES[mode]+" · 已按默认参数重开"
-	if id=="save":
-		return "已保存至本机" if run.Settings.save_profile(run.state,profile_path) else "保存失败"
-	if id in ["defaults","load"]:
-		var profile = run.Settings.read_profile(profile_path) if id=="load" else {"rules":null,"invincible":false}
-		if profile.is_empty():
-			return "没有可用的参数存档"
-		run.reset(profile.rules)
-		run.state.invincible = profile.invincible
-		run.state.debugged = id=="load"
-		target = -1
-		if profile.get("legacy",false):
-			return "已导入旧参数 · 原文件保留"
-		return "已载入并重开" if id=="load" else "已按默认值重开"
 	var ok
 	if id.ends_with("+") or id.ends_with("-"):
 		var k = id.left(-1)
@@ -193,7 +174,7 @@ func spawn_info(ui,s):
 	return "存活 %d / %d    " % [s.foes.size(),cap]+("已满，暂停计时" if s.foes.size()>=cap else "下批还剩 %d 步" % s.spawn_left)
 
 func quick_panel(ui,s):
-	ui.label(186,214,"点击以下预设会按新版默认数值立即重开，清空本局进度和调试改动。",17,ui.GOLD,true)
+	ui.label(186,214,"只切换狂猎和刷新并重开，保留其余调试参数。",17,ui.GOLD,true)
 	var mode = int(s.rules.hunt_enabled)*2+int(s.rules.spawn_enabled)
 	for i in 4:
 		ui.button("preset"+str(i),186+i*230,232,218,46,MODES[i]+" · 重开","on" if mode==i else "normal")

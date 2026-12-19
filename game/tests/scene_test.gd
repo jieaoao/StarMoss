@@ -45,9 +45,19 @@ func tap(id):
 	if game.zones.has(id):
 		click(game.zones[id].get_center())
 
+func sandbox_profiles():
+	game.profiles.bank.folder = "user://test_slots_"+str(Time.get_ticks_usec())+"_"+str(OS.get_process_id())
+
+func read_slot(index):
+	await tap("tab10")
+	await tap("slot"+str(index))
+	await tap("slot_read")
+	await tap("slot_confirm")
+
 func test():
 	game = Main.new()
 	game.fixed_test = true
+	sandbox_profiles()
 	root.add_child(game)
 	await capture("v060_fixed_start")
 	var run = game.run
@@ -115,11 +125,12 @@ func test():
 	await tap("move_gain+")
 	await tap("attack_cost+")
 	await capture("v060_fixed_energy")
-	game.lab.profile_path = "user://ui_test_060.cfg"
-	await tap("save")
-	await tap("defaults")
+	await tap("tab10")
+	game.profiles.field.text = "能量对照"
+	await tap("slot_write")
+	await read_slot(0)
 	check(run.state==original,"restore defaults")
-	await tap("load")
+	await read_slot(4)
 	check(run.state.rules.power==11 and run.state.rules.charge_time==3 and run.state.gold==0,"load combat only")
 	check(run.state.player.energy==11 and run.state.rules.attack_cost==11 and run.state.rules.move_gain==5 and run.state.rules.infinite_energy,"energy config reload")
 	await tap("tab2")
@@ -146,7 +157,12 @@ func test():
 	press(KEY_ESCAPE)
 	press(KEY_R)
 	press(KEY_ENTER)
-	check(original == run.state,"restart")
+	check(run.legacy and run.state.rules.power==11 and not run.state.rules.movement and run.state.rules.infinite_energy,"restart keeps tuned rules")
+	press(KEY_F2)
+	await read_slot(0)
+	await tap("tab0")
+	press(KEY_ESCAPE)
+	check(original==run.state,"explicit default")
 	run.start(["PE"],run.state.rules)
 	run.state.player.hp = 1
 	press(KEY_D)
@@ -160,8 +176,6 @@ func test():
 	press(KEY_R)
 	check(original == run.state,"replay")
 	game.lab.layers = {"charge":true,"warning":true}
-	press(KEY_E)
-	press(KEY_Q)
 	run.state.foes.clear()
 	run.state.player.pos = Vector2i(26,9)
 	run.spawn(Vector2i(25,7))
@@ -191,6 +205,7 @@ func test():
 	await capture("v060_fixed_rams")
 	press(KEY_R)
 	press(KEY_ENTER)
+	run.state.rules.period = original.rules.period
 	run.start(["P....E","......"],run.state.rules)
 	for code in [KEY_D,KEY_A,KEY_D,KEY_A]:
 		press(code)
@@ -298,6 +313,8 @@ func test():
 	game.lab.layers = {"charge":true,"warning":true}
 	await hunt_ui()
 	press(KEY_F2)
+	await read_slot(0)
+	await tap("tab8")
 	await tap("preset0")
 	press(KEY_ESCAPE)
 	var replay = preload("res://tests/play.gd")
@@ -309,6 +326,10 @@ func test():
 	check(run.state.foes.size()==1,"undo victory")
 	press(KEY_R)
 	press(KEY_ENTER)
+	check(not run.state.rules.hunt_enabled,"R keeps quick mode")
+	press(KEY_F2)
+	await read_slot(0)
+	press(KEY_ESCAPE)
 	await keyboard_route(replay.CAUTIOUS)
 	await capture("v060_fixed_survivor")
 	check(game.overlay=="complete" and not run.state.invincible and run.state.player.hp==75 and run.state.hunt.completed==3,"normal survival")
@@ -396,11 +417,13 @@ func hunt_ui():
 		await tap(k+"+")
 	await tap("hunt_bonus")
 	var custom = run.state.rules.duplicate(true)
-	await tap("save")
-	await tap("defaults")
-	await tap("load")
+	await tap("tab10")
+	await tap("slot5")
+	await tap("slot_write")
+	await read_slot(0)
+	await read_slot(5)
 	check(run.state.rules==custom and custom.wild_interval==4 and custom.hunt_goal==4 and custom.gold_3==4 and not custom.spawn_enabled,"hunt config")
-	await tap("defaults")
+	await read_slot(0)
 	await tap("tab8")
 	await tap("begin")
 	await tap("stop")

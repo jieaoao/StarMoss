@@ -35,6 +35,7 @@ func key_input(ui,event):
 		if digits.to_int()>=1 and digits.to_int()<=2147483646:
 			draft.seed = digits.to_int()
 			entering = false
+			ui.profiles.changed(ui,"map_entered")
 		else: ui.animate("","请输入 1 至 2147483646")
 	elif code==KEY_BACKSPACE: digits = digits.left(-1)
 	elif code==KEY_V and event.is_command_or_control_pressed():
@@ -92,10 +93,10 @@ func panel(ui,s):
 		4: report(ui,s)
 	ui.rect(186,559,908,1,ui.RIM)
 	for i in 3:
-		ui.button(["map_save","map_load","map_defaults"][i],186+i*305,570,293,39,["保存地图预设","读取地图预设","恢复地图默认参数"][i])
+		ui.button(["map_save","map_load","map_defaults"][i],186+i*305,570,293,39,["保存地图单档","读取地图单档","恢复地图默认参数"][i])
 	ui.button("map_apply",186,620,446,44,"生成普通区 · 保留成长","on")
 	ui.button("map_new",644,620,446,44,"按设置开启新局 · 清空成长")
-	ui.label(186,689,"Shift ± 调 10 点。生成、跳转和传送会清历史。预设独立保存，读取后需点击生成。",15,ui.MUTED)
+	ui.label(186,689,"Shift ± 调 10 点。生成、跳转和传送会清历史。完整参数请在「存档」页保存。",15,ui.MUTED)
 
 func report(ui,s):
 	var b = s.board
@@ -177,7 +178,10 @@ func edit(ui,id):
 		return "参数已就绪，点击生成应用"
 	elif key=="fixed":
 		run.legacy = true
-		run.reset()
+		var god = s.invincible
+		run.reset(ui.profiles.Store.base_rules(s))
+		run.state.invincible = god
+		run.state.debugged = true
 		return "已载入旧手工图"
 	elif key in ["exit","shop"]:
 		return teleport(ui,key)
@@ -186,7 +190,8 @@ func edit(ui,id):
 		var kind = key if key in ["boss","rest"] else "field"
 		var map_seed = W.Dice.fresh() if key=="random" else draft.seed
 		var spec = W.spec(map_seed,draft.stage,draft.zone,draft.theme_id,kind)
-		if not W.load_zone(run,pending,spec,key!="new"): return "生成失败，保留原图"
+		if not W.load_zone(run,pending,spec,key!="new",false,ui.profiles.Store.base_rules(s) if key=="new" else null,ui.profiles.caps): return "生成失败，保留原图"
+		run.state.invincible = s.invincible
 		run.legacy = false
 		run.state.debugged = true
 		return "已生成 · "+W.title(run.state.board)

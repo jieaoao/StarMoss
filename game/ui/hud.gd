@@ -92,7 +92,7 @@ func draw_hud():
 	else:
 		label(222,49,run.World.title(s.board),15,run.World.Config.COLORS[s.board.theme_id-1],true)
 	panel(350,26,88,32,"163638","235258")
-	center(394,48,"v0.6.1",16,TEAL,true)
+	center(394,48,"v0.6.2",16,TEAL,true)
 	button("stats",466,22,149,40,"C   角色属性")
 	Art.stamp(self,Art.BEAST,Vector2(665,24),2)
 	label(707,49,"存活敌人",17,MUTED)
@@ -257,7 +257,7 @@ func draw_dialog(s):
 	panel(412,255,456,290,INK,"47617e")
 	var dead = overlay == "dead"
 	var ended = overlay == "ended"
-	center(640,321,"本局结束" if ended else ("你倒下了" if dead else "重新开始？"),32,RED if dead else GOLD,true)
+	center(640,321,"本局结束" if ended else ("你倒下了" if dead else "按当前参数重开？"),32,RED if dead else GOLD,true)
 	center(640,366,"行动  %d  步      击杀  %d  只" % [s.turn,s.kills],20,WHITE)
 	if ended:
 		center(640,405,"本次试炼已结束",17,MUTED)
@@ -268,7 +268,7 @@ func draw_dialog(s):
 		button("undo",440,448,190,54,"Z    回溯行动","green",n==0)
 		button("end",650,448,190,54,"回车    结束本局")
 	else:
-		center(640,405,"本局进度和回溯记录会清空",17,MUTED)
+		center(640,405,"保留调试参数，清空本局成长与回溯",17,MUTED)
 		button("cancel",440,448,190,54,"Esc    取消")
 		button("again",650,448,190,54,"回车    重开","green")
 

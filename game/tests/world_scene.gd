@@ -19,6 +19,7 @@ func benchmark():
 
 func test():
 	game = Main.new()
+	sandbox_profiles()
 	root.add_child(game)
 	game.sound = false
 	var run = game.run
@@ -146,8 +147,7 @@ func test():
 	await shot("pressure")
 	await tap("map_tab0")
 	await tap("map_new")
-	await tap("tab0")
-	await tap("invincible")
+	check(run.state.invincible,"new map retains invincible")
 	await tap("tab9")
 	await tap("map_tab0")
 	press(KEY_ESCAPE)

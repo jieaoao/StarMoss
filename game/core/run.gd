@@ -51,7 +51,7 @@ func start(rows, rules, edges = []):
 		"rules":rules.duplicate(true), "turn":0, "rng":rules.seed, "map":[], "edges":edges,
 		"hunt":Hunt.create(), "spawn_left":0, "complete":false,
 		"stats":{"moves":0,"shots":0,"misses":0,"waits":0,"damage":0,"blue":0,"rare":0,"combat":0,"healed":0,"earned":0},
-		"board":{},"past":{"started":0,"completed":0,"total":0},"baseline":{},"records":[],
+		"board":{},"cap_overrides":{},"past":{"started":0,"completed":0,"total":0},"baseline":{},"records":[],
 		"cleared":0,"stages_done":0,"defeated":false,"debugged":false,"contacts":{},
 		"growth":Growth.create(rules), "beans":{}, "gold":0, "coins":{},
 		"foes":[], "kills":0, "next_id":1, "invincible":false, "ended":false,
@@ -343,6 +343,7 @@ func debug_edit(key, delta = 0) -> bool:
 					return false
 			else:
 				return false
+			if key in ["spawn_cap","wild_cap"]: state.cap_overrides[key] = r[key]
 			Hunt.changed(self,key)
 			state.player.hp = mini(state.player.hp,r.health)
 			state.player.energy = mini(state.player.energy,r.max_energy)

@@ -58,8 +58,8 @@ static func spread(run,b,rng):
 			enemies.append(p)
 	var ratio = float(b.dist.size())/c.base if c.auto_count else 1.0
 	if c.auto_count: ratio *= c.density/100.0
-	s.rules.spawn_cap = clampi(roundi(c.normal*ratio),1,spots.size())
-	s.rules.wild_cap = clampi(roundi(c.wild*ratio),1,spots.size())
+	s.rules.spawn_cap = clampi(s.cap_overrides.get("spawn_cap",roundi(c.normal*ratio)),1,spots.size())
+	s.rules.wild_cap = clampi(s.cap_overrides.get("wild_cap",roundi(c.wild*ratio)),1,spots.size())
 	var count = mini(s.rules.spawn_cap,roundi(c.enemies*ratio))
 	var group = mini(guards.size(),roundi(count*0.28))
 	var positions = (guards.slice(0,group)+enemies+guards.slice(group)+bottom).slice(0,count)

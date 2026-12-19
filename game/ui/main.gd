@@ -11,6 +11,7 @@ const DIRECTIONS = {
 const WorldUI = preload("res://ui/world_ui.gd")
 var atlas = preload("res://ui/atlas.gd").new()
 var cam = preload("res://ui/camera.gd").new()
+var profiles = preload("res://ui/presets.gd").new()
 var fixed_test = false
 var transition = ""
 var fade = 0.0
@@ -34,6 +35,7 @@ func _ready():
 	add_child(arena)
 	add_child(audio)
 	reset_view()
+	profiles.setup(self)
 	refresh()
 	get_window().min_size = Vector2i(800,500)
 	mouse_default_cursor_shape = Control.CURSOR_ARROW
@@ -80,6 +82,11 @@ func adjust_camera():
 func _input(event):
 	if transition: return
 	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_MIDDLE and not event.pressed: cam.dragging = false
+	if profiles.field.has_focus() and event is InputEventKey:
+		if event.pressed and event.keycode in [KEY_ESCAPE,KEY_ENTER,KEY_KP_ENTER]:
+			profiles.field.release_focus()
+			get_viewport().set_input_as_handled()
+		return
 	if overlay=="debug" and lab.tab==9 and atlas.key_input(self,event): return
 	if overlay=="" and cam.input(event,run.state):
 		adjust_camera()
@@ -92,6 +99,7 @@ func _input(event):
 			queue_redraw()
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		var id = zone_at(event.position)
+		if overlay=="debug" and lab.tab==10 and profiles.field.visible and profiles.field.get_rect().has_point(event.position): return
 		if overlay=="" and id=="":
 			if not cam.FRAME.has_point(event.position): return
 			var pos = cam.tile(event.position)
@@ -118,7 +126,7 @@ func _input(event):
 		elif code == KEY_Z:
 			command("undo")
 		elif code == KEY_R:
-			command("again" if overlay in ["ended","reset"] else "reset")
+			command("again" if overlay in ["ended","reset","final"] else "reset")
 		elif code == KEY_F2:
 			command("debug")
 		elif code == KEY_Q:
@@ -150,7 +158,11 @@ func travel():
 	tween.tween_property(self,"fade",1.0,0.16)
 	await tween.finished
 	if run.World.travel(run):
+		var draft = atlas.draft
 		reset_view()
+		if profiles.dirty:
+			atlas.pending = profiles.config.duplicate(true)
+			atlas.draft = draft
 		refresh()
 	else:
 		transition = ""
@@ -166,10 +178,10 @@ func travel():
 	queue_redraw()
 
 func command(id):
+	if id=="open_slots": id="tab10"
 	if overlay=="final":
 		if id=="again":
-			run.campaign()
-			reset_view()
+			if not profiles.restart(self): return
 			overlay = ""
 			refresh()
 		elif id in ["next_record","prev_record"]:
@@ -208,7 +220,12 @@ func command(id):
 		return
 	if overlay == "reset" and id not in ["cancel","again"]:
 		return
-	if overlay == "debug" and id in ["undo","reset","again","audio","reward","stats"]:
+	if overlay=="debug" and id=="cancel" and profiles.pending!="":
+		profiles.pending = ""
+		queue_redraw()
+		return
+	if overlay=="debug" and id in ["cancel","debug","reset","restart_current"]: profiles.close()
+	if overlay == "debug" and id in ["undo","again","audio","reward","stats"]:
 		return
 	match id:
 		"unselect":
@@ -232,6 +249,7 @@ func command(id):
 			overlay = ""
 		"debug":
 			overlay = "" if overlay=="debug" else "debug"
+			if overlay=="debug" and lab.tab==10: profiles.open(self)
 			animate("","")
 		"undo":
 			if run.rewind():
@@ -239,15 +257,17 @@ func command(id):
 				overlay = ""
 				arena.queue_redraw()
 				animate("rewind","已回溯 1 步")
-		"reset":
+		"reset","restart_current":
 			overlay = "reset"
 		"again":
 			if overlay in ["complete","report"]:
 				overlay = ""
 			elif overlay in ["ended","reset"]:
-				if fixed_test: run.reset()
-				else: run.campaign()
-				reset_view()
+				if not profiles.restart(self):
+					overlay = ""
+					animate("","重开失败，已保留当前局")
+					refresh()
+					return
 				arena.queue_redraw()
 				overlay = ""
 				animate("","")
@@ -268,11 +288,28 @@ func command(id):
 		_:
 			if overlay == "debug":
 				var before = run.state
-				var msg = atlas.edit(self,id) if id.begins_with("map_") else lab.edit(run,id,Input.is_key_pressed(KEY_SHIFT))
-				if not is_same(before,run.state): reset_view()
-				if not id.begins_with("map_"): atlas.entering = false
+				var msg = ""
+				if id.begins_with("slot"):
+					msg = profiles.action(self,id)
+				elif id.begins_with("preset"):
+					var mode = int(id.right(1))
+					msg = lab.MODES[mode]+" · 已重开" if profiles.restart(self,mode) else "重开失败"
+				else:
+					msg = atlas.edit(self,id) if id.begins_with("map_") else lab.edit(run,id,Input.is_key_pressed(KEY_SHIFT))
+					if not id.begins_with("map_"): atlas.entering = false
+					if id.begins_with("tab"):
+						profiles.close()
+						if lab.tab==10: profiles.open(self)
+					else:
+						if not is_same(before,run.state):
+							var prior = atlas.pending
+							reset_view()
+							if run.legacy: atlas.pending = prior
+						if not msg.begins_with("生成失败") and not msg.begins_with("没有可用") and not msg.begins_with("最终阶段"):
+							profiles.changed(self,id)
 				animate("",msg)
 				arena.queue_redraw()
+	if overlay=="debug" and id in ["range","intent"]: profiles.autosave(self)
 	refresh()
 
 func refresh():

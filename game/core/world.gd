@@ -123,7 +123,7 @@ static func summary(s):
 		local.short = s.board.dist[s.player.pos]
 	return local
 
-static func load_zone(run,c,spec,keep,advance=false,rules=null):
+static func load_zone(run,c,spec,keep,advance=false,rules=null,caps=null):
 	if c.is_empty(): return false
 	var prev = run.state
 	var history = run.history
@@ -133,6 +133,7 @@ static func load_zone(run,c,spec,keep,advance=false,rules=null):
 	if rules==null: rules = prev.rules if keep else run.Settings.defaults()
 	run.start(["P"],rules)
 	var s = run.state
+	s.cap_overrides = (prev.cap_overrides if keep else {}).duplicate() if caps==null else caps.duplicate()
 	if keep:
 		for key in ["growth","turn","stats","gold","invincible","kills","rng","records","cleared","stages_done","debugged","next_id"]:
 			s[key] = prev[key]
