@@ -50,7 +50,8 @@ func start(rows, rules, edges = []):
 	state = {
 		"rules":rules.duplicate(true), "turn":0, "rng":rules.seed, "map":[], "edges":edges,
 		"hunt":Hunt.create(), "spawn_left":0, "complete":false,
-		"stats":{"moves":0,"shots":0,"misses":0,"waits":0,"damage":0,"blue":0,"rare":0,"combat":0,"healed":0,"earned":0},
+		"peaks":{"normal":Pursuit.Group.counters(),"hunt":Pursuit.Group.counters()},
+		"stats":{"pursuing":0,"charging":0,"warning":0,"surrounded":0,"ram_taken":0,"strike_taken":0,"moves":0,"shots":0,"misses":0,"waits":0,"damage":0,"blue":0,"rare":0,"combat":0,"healed":0,"earned":0},
 		"board":{},"cap_overrides":{},"past":{"started":0,"completed":0,"total":0},"baseline":{},"records":[],
 		"cleared":0,"stages_done":0,"defeated":false,"debugged":false,"contacts":{},
 		"growth":Growth.create(rules), "beans":{}, "gold":0, "coins":{},
@@ -150,6 +151,7 @@ func resolve(dir: Vector2i,kind):
 		for e in events:
 			if e.type=="collision" and contacted>0 and e.get("wild",false): state.contacts[contacted] = true
 	Pursuit.advance(self,contacted,origin)
+	Pursuit.Group.record(self)
 	Growth.settle(state,events)
 	Hunt.expand(state)
 	if hero.hp>0:
@@ -211,6 +213,8 @@ func summarize(kind,dir,energy_delta,moved):
 			else:
 				dealt += event.loss
 				hits += 1
+	state.stats.ram_taken += ram_received
+	state.stats.strike_taken += received
 	var parts = []
 	var facing = ["上","右","下","左"][DIRS.find(dir)] if dir in DIRS else ""
 	if kind=="attack":

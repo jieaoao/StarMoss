@@ -1,5 +1,6 @@
 extends RefCounted
 
+const GROUP = {"aggro_max":"同时追击上限","attack_max":"攻击名额上限","protect_steps":"仇恨保护步数","hold_distance":"等候距离下限","stall_steps":"追击无进展步数","dry_steps":"失去攻击机会步数"}
 const HUNT = {"meter":"当前狂猎值","hunt_max":"狂猎值上限","hunt_step":"每步增长","hunt_kill":"击杀额外增长","hunt_prep":"准备步数","hunt_duration":"狂猎步数","hunt_goal":"目标完成次数","hunt_rest":"恢复步数","hunt_cool":"冷却步数","hunt_period":"狂猎移动间隔","hunt_warning":"猎怪攻击预警"}
 const SPAWN = {"spawn_cap":"普通存活上限","spawn_interval":"普通刷新间隔","spawn_min":"普通每批最少","spawn_max":"普通每批最多","spawn_distance":"最短路径距离"}
 const WILD = {"wild_cap":"狂猎存活上限","wild_interval":"狂猎刷新间隔","wild_min":"狂猎每批最少","wild_max":"狂猎每批最多"}
@@ -27,7 +28,7 @@ func details(ui,s,f):
 	ui.label(964,119,("狂猎 #%02d" if f.wild else "追猎兽 #%02d") % f.id,20,ui.WHITE,true)
 	ui.button("unselect",1130,97,95,32,"取消选中")
 	var info = [
-		"%s   生命 %d / %d" % [ui.run.Pursuit.MODES[f.mode],f.hp,r.enemy_health],
+		"%s   生命 %d / %d" % [ui.run.Pursuit.label(f,r),f.hp,r.enemy_health],
 		("免充能    锁定剩余 %d 步" % f.warning if f.wild and not r.hunt_charge else "充能 %d / %d    锁定剩余 %d 步" % [f.charge,r.charge_time,f.warning]),
 		"移动剩余 %d    搜索剩余 %d" % [f.wait,f.search if f.mode=="search" else 0],
 		"巡逻中心 %s    半径 %d" % [f.home,r.radius],
@@ -58,16 +59,18 @@ func panel_ui(ui,s):
 	ui.label(343,99,"R 保留参数重开    ·    修改战斗参数会清空回溯",16,ui.MUTED)
 	ui.label(777,99,ui.profiles.status,15,ui.RED if ui.profiles.failed else ui.TEAL)
 	ui.button("debug",986,69,108,43,"F2  关闭")
-	var tabs = ["玩家","怪物","行为","显示","能量","狂猎","刷新","奖励","快测","地图","存档"]
+	var tabs = ["玩家","怪物","行为","显示","能量","狂猎","刷新","奖励","快测","地图","存档","交战"]
 	for i in tabs.size():
-		ui.button("tab"+str(i),186+i*83,130,77,46,tabs[i],"on" if tab==i else "normal")
+		ui.button("tab"+str(i),186+i*76,130,71,46,tabs[i],"on" if tab==i else "normal")
 	if tab==10:
 		ui.profiles.panel(ui)
 		return
 	if tab==9:
 		ui.atlas.panel(ui,s)
 		return
-	if tab==8:
+	if tab==11:
+		group_panel(ui,s)
+	elif tab==8:
 		quick_panel(ui,s)
 	elif tab not in [2,3]:
 		var attrs = [PLAYER,ENEMY,{}, {},ENERGY,HUNT,SPAWN,BONUS][tab].duplicate()
@@ -172,6 +175,47 @@ func spawn_info(ui,s):
 		return "当前暂停刷新"
 	var cap = s.rules[key+"_cap"]
 	return "存活 %d / %d    " % [s.foes.size(),cap]+("已满，暂停计时" if s.foes.size()>=cap else "下批还剩 %d 步" % s.spawn_left)
+
+func group_panel(ui,s):
+	var r = s.rules
+	toggle(ui,s,"aggro_limit","追击限制",186,193,192)
+	toggle(ui,s,"attack_limit","攻击限制",390,193,192)
+	var show = layers.get("group",false)
+	ui.button("view_group",618,193,218,40,"怪物状态标记   "+("开" if show else "关"),"on" if show else "normal")
+	ui.button("invincible",848,193,244,40,"玩家无敌    "+("开" if s.invincible else "关"),"on" if s.invincible else "normal")
+	var i = 0
+	for k in GROUP:
+		var y = 244+i*39
+		ui.label(187,y+23,GROUP[k],17)
+		ui.button(k+"-",389,y,50,33,"−")
+		ui.center(486,y+23,str(r[k]),17,ui.TEAL,true)
+		ui.button(k+"+",532,y,50,33,"＋")
+		i += 1
+	var c = ui.run.Pursuit.Group.counts(ui.run)
+	var t = s.stats
+	var m = s.peaks
+	ui.label(619,264,"当前追击 %d   其中狂猎 %d   等名额 %d"%[c.pursuing,c.wild,c.waiting],18,ui.TEAL,true)
+	ui.label(619,299,"攻击占用 %d    蓄力 %d    预警 %d"%[c.occupied,c.charging,c.warning],18,ui.GOLD,true)
+	var headings = ["本图","追击峰值","蓄力峰值","碰撞伤","主动伤","围堵步"]
+	for j in headings.size():
+		ui.center(646+j*80,331,headings[j],15,ui.MUTED)
+	for j in 2:
+		var b = m.normal if j==0 else m.hunt
+		var values = ["普通" if j==0 else "狂猎",b.pursuing,b.charging,b.ram,b.strike,b.surrounded]
+		for k in values.size():
+			ui.center(646+k*80,358+j*26,str(values[k]),16,ui.WHITE)
+	ui.label(619,420,"本局受伤    碰撞 %d    敌方主动攻击 %d"%[t.ram_taken,t.strike_taken],16)
+	ui.label(619,450,"等候 %d～%d 格    贴身 %d 只    本局三面围堵 %d 步"%[r.hold_distance,r.hold_distance+1,c.near,t.surrounded],16,ui.MUTED)
+	ui.rect(186,485,908,1,ui.RIM)
+	var p = ui.profiles
+	if p.plan<0:
+		ui.label(187,511,"短兵相接   ·   25 × 60      A / B 不限名额      C / D 限 3 追 2 攻      首选 C",16,ui.GOLD,true)
+		for j in 4:
+			ui.button("plan"+str(j),186+j*230,527,218,44,p.Store.PLANS[j]+("  ·  32 只" if j%2 else "  ·  40 只"),"green" if j==2 else "normal")
+	else:
+		ui.label(187,513,p.Store.PLANS[p.plan]+"    ·    切换前备份当前参数，重开保留已固定的地图种子。",17,ui.GOLD,true)
+		ui.button("plan_cancel",186,528,218,43,"取消")
+		ui.button("plan_apply",419,528,300,43,"确认载入并重开","green")
 
 func quick_panel(ui,s):
 	ui.label(186,214,"只切换狂猎和刷新并重开，保留其余调试参数。",17,ui.GOLD,true)

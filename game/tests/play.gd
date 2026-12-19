@@ -24,6 +24,10 @@ func replay(route):
 	var fixed = route==ROUTE
 	var run = Run.new()
 	var s = run.state
+	if not fixed:
+		# Preserve the exact pre-0.6.3 input recordings on their original rules.
+		run.debug_edit("aggro_limit")
+		run.debug_edit("attack_limit")
 	if fixed:
 		run.debug_edit("hunt_enabled")
 		run.debug_edit("spawn_enabled")

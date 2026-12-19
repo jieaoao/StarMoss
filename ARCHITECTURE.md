@@ -1,5 +1,10 @@
 # 项目结构与约束
 
+## 普通版 v0.6.3 · 短兵相接
+
+- core/engagement.gd 统一处理普通怪追击、攻击名额、退让和统计。pursuit.gd 在玩家行动后、怪物移动前统一分配，再按原顺序逐只结算。hunt.gd 负责参与者豁免与收尾。名额和计时为怪物标量字段，快照沿用 history.gd。state.stats 是全局累计，state.peaks 分普通与狂猎，切区深拷贝到 records 后重置。
+- balance.cfg 中 combat 段加入协同参数，close_combat、close_map 保存 03 相对默认的差异。改默认时复核 Store.comparison 的基准。profiles.gd 只在内存为旧档补齐新增字段。内部编号 -1 为上一版默认，0 为当前默认，1～3 不变，4 起按原编号连续扩容。ui/presets.gd 只绘制可见的 10 行，读上一版时使用对应 .bak，载入不会改写命名档。
+
 ## game/ v0.6.2 · 重开与预设
 
 - core/profiles.gd 管理只读默认值与旧档、校验和新局创建。运行时属性扣除 growth.taken 对应的加成得到开局属性。实际刷新上限覆盖在 state.cap_overrides 中参与快照，population.gd 在布怪前应用。

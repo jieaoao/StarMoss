@@ -17,6 +17,11 @@ static func enlist(s,f):
 	if f.wild or s.hunt.phase!="active" or not eligible(s,f.pos):
 		return
 	f.wild = true
+	f.waiting = false
+	f.resting = 0
+	f.retreat = 0
+	f.guard = 0
+	f.slot = false
 	f.wait = s.rules.hunt_period
 	f.goal = null
 	if s.rules.hunt_vision:
@@ -54,6 +59,7 @@ static func enter(run,phase):
 		for f in s.foes:
 			if f.wild:
 				release(run,f)
+		AI.Group.trim(run,true)
 	h.phase = phase
 	h.left = s.rules[TIMES[phase]] if TIMES.has(phase) else 0
 	h.value = s.rules.hunt_max if phase in ["prep","active"] else 0

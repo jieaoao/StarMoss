@@ -1,16 +1,25 @@
 extends RefCounted
 
+const Group = preload("res://core/engagement.gd")
 const Dice = preload("res://core/random.gd")
 const Damage = preload("res://core/damage.gd")
 const Nav = preload("res://core/navigation.gd")
 const Forward = preload("res://core/forward.gd")
 const MODES = {"patrol":"巡逻","alert":"警觉","chase":"追击","warning":"预警","search":"搜索","return":"返回"}
 
+static func label(f,r):
+	if f.warning: return "预警"
+	if f.retreat: return "撤离"
+	if f.waiting: return "等候"
+	if f.charge and (r.hunt_charge if f.wild else r.charging): return "蓄力"
+	return MODES[f.mode]
+
 static func create(run,pos,test):
 	var s = run.state
 	return {"id":s.next_id, "test":test, "wild":false, "dynamic":false, "pos":pos, "home":pos, "hp":s.rules.enemy_health,
 		"area":Nav.territory(run,pos), "goal":null, "previous":null, "last":null,
 		"mode":"patrol", "wait":1+(s.next_id-1)%s.rules.patrol_period,
+		"retreat":0,"guard":0,"resting":0,"stalled":0,"best":-1,"dry":0,"slot":false,"waiting":false,
 		"search":0,"charge":0,"warning":0,"locked":[],"direction":Vector2i.ZERO}
 
 static func attack_area(run,f,d):
@@ -18,6 +27,8 @@ static func attack_area(run,f,d):
 	return Forward.rays(run,f.pos,d,r.enemy_min,r.enemy_max,r.enemy_width)
 
 static func route(run,f):
+	if f.retreat: return []
+	if f.waiting and f.mode!="search": return Group.spacing(run,f)
 	match f.mode:
 		"patrol":
 			return Nav.path(run,f,f.goal,f.area) if run.state.rules.patrol else []
@@ -38,13 +49,11 @@ static func patrol_target(run,f):
 	return Dice.choose(run.state,options)
 
 static func calm(f):
-	f.last = null
-	f.charge = 0
-	f.search = 0
-	f.goal = null
-	f.mode = "return"
+	Group.clear_target(f)
 
 static func unlock(f):
+	f.slot = false
+	f.dry = 0
 	f.warning = 0
 	f.direction = Vector2i.ZERO
 	f.locked = []
@@ -73,7 +82,7 @@ static func observe(run,f,struck):
 
 static func prepare(run,f,seen,ram_ready):
 	var r = run.state.rules
-	if f.last==null or not r.attacks:
+	if f.last==null or not r.attacks or f.waiting:
 		return false
 	f.charge = mini(r.charge_time,f.charge+1) if (r.hunt_charge if f.wild else r.charging) else r.charge_time
 	if ram_ready or not seen or f.charge<r.charge_time:
@@ -90,6 +99,7 @@ static func prepare(run,f,seen,ram_ready):
 
 static func move(run,f,contacted,ram_ready):
 	var s = run.state
+	if f.retreat: return
 	if f.mode=="return" and f.area.has(f.pos):
 		f.mode = "patrol"
 		f.wait = s.rules.patrol_period
@@ -104,7 +114,7 @@ static func move(run,f,contacted,ram_ready):
 		return
 	if wandering and (f.goal==null or f.goal==f.pos or run.foe_at(f.goal)):
 		f.goal = patrol_target(run,f)
-	var steps = route(run,f)
+	var steps = [s.player.pos] if f.waiting and ram_ready and s.rules.collision else route(run,f)
 	if steps.is_empty() or run.foe_at(steps[0]):
 		if wandering:
 			f.goal = null
@@ -135,12 +145,16 @@ static func advance(run,contacted,origin):
 	for e in run.events:
 		if e.type=="hit" and e.id!=0:
 			struck[e.id] = true
+	var settled = false
+	var permits = Group.allocate(run,struck,contacted)
 	for f in s.foes.duplicate():
 		if s.player.hp<=0:
 			break
 		var bumped = contacted==f.id
 		var prior_events = run.events.size()
-		var seen = observe(run,f,struck.has(f.id) or bumped)
+		var seen = false
+		if permits.get(f.id,true) or f.last!=null or f.warning:
+			seen = observe(run,f,struck.has(f.id) or bumped)
 		if f.warning>0:
 			f.warning -= 1
 			if f.warning:
@@ -149,6 +163,7 @@ static func advance(run,contacted,origin):
 			run.events.append({"type":"strike","cells":f.locked,"id":f.id})
 			if not bumped and s.player.pos in f.locked:
 				Damage.hit(s,s.player,s.rules.enemy_power,run.events)
+			settled = true
 			unlock(f)
 			if f.mode=="warning":
 				f.mode = "patrol" if f.area.has(f.pos) else "return"
@@ -171,5 +186,6 @@ static func advance(run,contacted,origin):
 				var e = run.events[i]
 				if e.type=="collision" or (e.type=="strike" and s.player.pos in e.cells):
 					s.contacts[f.id] = true
+	if settled: Group.trim(run)
 	run.occupancy.clear()
 	run.paths = null

@@ -117,6 +117,7 @@ static func summary(s):
 	var local = tally(s)
 	for k in s.baseline:
 		local[k] -= s.baseline[k]
+	local.peaks = s.peaks.duplicate(true)
 	local.merge({"name":title(s.board),"hp":s.player.hp,"energy":s.player.energy,"level":s.growth.level,
 		"short":s.board.shortest.size()-1,"seed":s.board.seed,"debug":s.debugged})
 	if s.board.exits.has(s.player.pos):

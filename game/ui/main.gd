@@ -87,6 +87,7 @@ func _input(event):
 			profiles.field.release_focus()
 			get_viewport().set_input_as_handled()
 		return
+	if overlay=="debug" and lab.tab==10 and profiles.wheel(event): return
 	if overlay=="debug" and lab.tab==9 and atlas.key_input(self,event): return
 	if overlay=="" and cam.input(event,run.state):
 		adjust_camera()
@@ -220,6 +221,10 @@ func command(id):
 		return
 	if overlay == "reset" and id not in ["cancel","again"]:
 		return
+	if overlay=="debug" and id=="cancel" and profiles.plan>=0:
+		profiles.plan = -1
+		queue_redraw()
+		return
 	if overlay=="debug" and id=="cancel" and profiles.pending!="":
 		profiles.pending = ""
 		queue_redraw()
@@ -289,7 +294,9 @@ func command(id):
 			if overlay == "debug":
 				var before = run.state
 				var msg = ""
-				if id.begins_with("slot"):
+				if id.begins_with("plan"):
+					msg = profiles.compare(self,id)
+				elif id.begins_with("slot"):
 					msg = profiles.action(self,id)
 				elif id.begins_with("preset"):
 					var mode = int(id.right(1))

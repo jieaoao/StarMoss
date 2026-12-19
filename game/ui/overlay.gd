@@ -97,6 +97,7 @@ static func labels(ui):
 		var p = ui.cell(f.pos)
 		if ui.intents and not moving.has(f.id):
 			ui.draw_circle(p+Vector2(-10,8),3,Color(ui.GOLD))
-		if ui.lab.layers.get("mode") and ui.cam.scale>=0.65:
+		var marked = ui.lab.layers.get("group") and (f.last!=null or f.warning)
+		if (ui.lab.layers.get("mode") or marked) and ui.cam.scale>=0.65:
 			ui.rect(p.x-16,p.y-31,32,16,ui.INK)
-			ui.center(p.x,p.y-17,AI.MODES[f.mode],13,ui.WHITE)
+			ui.center(p.x,p.y-17,AI.label(f,ui.run.state.rules),13,ui.RED if f.warning else (ui.TEAL if f.waiting else ui.WHITE))

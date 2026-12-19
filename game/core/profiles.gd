@@ -4,7 +4,9 @@ const Settings = preload("res://core/settings.gd")
 const World = preload("res://core/world.gd")
 const Config = World.Config
 const FIRST = 4
-const COUNT = 10
+const PREVIOUS = -1
+const PAGE = 12
+const PLANS = ["A 原始对照","B 降低密度","C 行为优化","D 综合优化"]
 var folder = "user://presets_062"
 var legacy_path = Settings.PROFILE
 
@@ -12,6 +14,24 @@ static func defaults(fixed=false):
 	return {"rules":Settings.defaults(),"invincible":false,"world":Config.read_config(),
 		"start":World.spec(1),"fixed":fixed,"locked":false,"caps":{},
 		"layers":{"warning":true,"charge":true},"atlas":{},"ranges":false,"intents":false}
+
+static func comparison(index):
+	var p = defaults()
+	var cfg = ConfigFile.new()
+	cfg.load("res://balance.cfg")
+	for k in cfg.get_section_keys("close_combat"): p.rules[k] = cfg.get_value("close_combat",k)
+	for k in cfg.get_section_keys("close_map"): p.world[k] = cfg.get_value("close_map",k)
+	p.world.density = 80 if index%2 else 100
+	p.rules.aggro_limit = index>=2
+	p.rules.attack_limit = index>=2
+	return p
+
+func highest():
+	var n = FIRST-1
+	for file in DirAccess.get_files_at(folder) if DirAccess.dir_exists_absolute(folder) else []:
+		if file.begins_with("slot_") and file.trim_suffix(".bak").ends_with(".cfg"):
+			n = maxi(n,int(file.get_slice(".",0).trim_prefix("slot_")))
+	return n
 
 # Live rules include upgrades. Only the manually tuned part belongs to a new run.
 static func base_rules(s):
@@ -72,11 +92,20 @@ func read_file(file):
 	var cfg = ConfigFile.new()
 	if cfg.load(file)!=OK: return {}
 	var data = cfg.get_value("preset","data",{})
+	if data is Dictionary and data.get("rules") is Dictionary and not data.rules.has("aggro_limit"):
+		var base = Settings.defaults()
+		for key in Settings.GROUP:
+			if not data.rules.has(key): data.rules[key] = base[key]
 	if not valid(data): return {}
 	return {"data":data,"title":str(cfg.get_value("preset","title","")),"time":str(cfg.get_value("preset","time",""))}
 
 func read(slot,fixed=false):
-	if slot==0: return {"title":"默认设置","data":defaults(fixed),"time":"只读"}
+	if slot==PREVIOUS:
+		var p = defaults(fixed)
+		p.rules.aggro_limit = false
+		p.rules.attack_limit = false
+		return {"title":"旧版默认 v0.6.2","data":p,"time":"只读"}
+	if slot==0: return {"title":"默认设置 v0.6.3","data":defaults(fixed),"time":"只读"}
 	if slot==3:
 		var old = Settings.read_profile(legacy_path)
 		if old.is_empty(): return {}
@@ -92,7 +121,7 @@ func read(slot,fixed=false):
 	return entry
 
 func write(slot,p,title):
-	if slot<=0 or slot==3 or slot>=COUNT or not valid(p): return false
+	if slot<=0 or slot==3 or not valid(p): return false
 	var dir = DirAccess.open("user://")
 	if dir.make_dir_recursive(folder)!=OK: return false
 	var file = path(slot)

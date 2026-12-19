@@ -2,8 +2,13 @@ extends RefCounted
 const Store = preload("res://core/profiles.gd")
 const W = Store.World
 var bank = Store.new()
-var entries = []
+var entries = {}
+var scroll = VScrollBar.new()
+var order = []
+var plan = -1
+const ROWS = 10
 var selected = 4
+var previous = {}
 var pending = ""
 var field = LineEdit.new()
 var locked = false
@@ -16,6 +21,13 @@ var failed = false
 var dirty = false
 
 func setup(ui):
+	scroll.position = Vector2(568,222)
+	scroll.size = Vector2(20,425)
+	scroll.page = ROWS
+	scroll.step = 1
+	scroll.hide()
+	ui.add_child(scroll)
+	scroll.value_changed.connect(func(_n): ui.queue_redraw())
 	field.position = Vector2(611,462)
 	field.size = Vector2(449,42)
 	field.max_length = 16
@@ -97,30 +109,53 @@ func changed(ui,id):
 
 func open(ui):
 	entries.clear()
-	for i in Store.COUNT: entries.append(bank.read(i,ui.fixed_test))
+	order = [0,Store.PREVIOUS,1,2,3]
+	var last = bank.highest()
+	var end = Store.FIRST+Store.PAGE*(1+int((last-Store.FIRST+1)/float(Store.PAGE)))
+	order.append_array(range(Store.FIRST,end))
+	scroll.max_value = order.size()
+	scroll.show()
+	if not selected in order: selected = Store.FIRST
+	for i in order:
+		if i<Store.FIRST or i<=last: entries[i] = bank.read(i,ui.fixed_test)
+		else: entries[i] = {}
+	var row = order.find(selected)
+	if row<scroll.value or row>=scroll.value+ROWS: scroll.value = maxi(0,row-ROWS+1)
 	choose(selected)
 
 func choose(i):
 	selected = i
+	previous = bank.read_file(bank.path(i)+".bak") if i>=Store.FIRST else {}
 	pending = ""
 	field.release_focus()
 	field.visible = i>=Store.FIRST
 	field.text = entries[i].get("title","") if field.visible else ""
 
+func wheel(event):
+	if event is InputEventMouseButton and event.pressed and event.position.x<568:
+		if event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+			scroll.value += -3 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 3
+			return true
+	return false
+
 func close():
+	scroll.hide()
+	plan = -1
 	field.release_focus()
 	field.hide()
 	pending = ""
 
 func panel(ui):
-	ui.label(188,210,"预设存档",19,ui.GOLD,true)
+	ui.label(188,210,"预设存档    ·    滚轮浏览",19,ui.GOLD,true)
 	ui.label(610,210,"选中预设",19,ui.GOLD,true)
+	if not previous.is_empty(): ui.button("slot_previous",841,183,219,35,"读覆盖前的版本","normal",pending!="")
 	var entry = entries[selected]
-	for i in Store.COUNT:
+	for row in ROWS:
+		var i = order[int(scroll.value)+row]
 		var title = entries[i].get("title","空存档" if i>=4 else ["默认设置","自动暂存","切换前备份","旧战斗预设"][i])
 		var prefix = "%02d   "%(i-3) if i>=4 else "只读    "
 		if i<4 and entries[i].is_empty(): title += "   ·   无"
-		ui.button("slot"+str(i),186,222+i*43,382,38,prefix+title,"on" if i==selected else "normal")
+		ui.button("slot"+str(i),186,222+row*43,374,38,prefix+title,"on" if i==selected else "normal")
 	if entry.is_empty():
 		ui.label(611,270,"此位置还没有可用参数",19,ui.MUTED)
 		ui.label(611,310,"选一个编号存档，输入名称后保存。",17)
@@ -135,9 +170,12 @@ func panel(ui):
 		ui.label(611,352,"初始能量 %d / %d     攻击耗能 %d"%[r.initial_energy,r.max_energy,r.attack_cost],16)
 		ui.label(611,385,"狂猎 %s     刷新 %s     无敌 %s"%[on(r.hunt_enabled),on(r.spawn_enabled),on(p.invincible)],16)
 		ui.label(611,419,"怪物生命 %d     追击间隔 %d     感知 %d"%[r.enemy_health,r.period,r.sight],16)
+		ui.label(611,449,"追击 %s    攻击 %s    密度 %d%%"%[str(r.aggro_max) if r.aggro_limit else "不限",str(r.attack_max) if r.attack_limit else "不限",p.world.density],15,ui.MUTED)
 	if selected<4: ui.label(611,490,"只读预设，请选择编号存档另存。",16,ui.MUTED)
 	if pending:
-		ui.label(611,545,"覆盖选中的手动存档？" if pending=="write" else "切换预设会清空本局，原参数将自动备份。",16,ui.GOLD)
+		var prompt = "覆盖选中的手动存档？" if pending=="write" else "切换预设会清空本局，原参数将自动备份。"
+		if pending=="previous": prompt = "读取覆盖前的「"+previous.title+"」并重开？"
+		ui.label(611,545,prompt,16,ui.GOLD)
 		ui.button("slot_cancel",610,564,205,48,"取消")
 		ui.button("slot_confirm",830,564,230,48,"确认覆盖" if pending=="write" else "确认载入并重开","green")
 	else:
@@ -145,12 +183,41 @@ func panel(ui):
 		ui.button("slot_write",610,564,205,48,"保存当前参数","green",selected<4)
 		ui.button("slot_read",830,564,230,48,"载入并重开","normal",entry.is_empty())
 	ui.button("slot_seed",610,623,450,37,"当前重开   "+("手工图" if fixed else (("固定种子 "+str(start.seed) if locked else "每局随机")+"   ·   点击切换")),"on" if locked else "normal",fixed or pending!="")
-	ui.label(187,687,"自动暂存随调参更新，重新启动游戏时恢复。R 重开保留当前参数。",16,ui.MUTED)
+	ui.button("slot_more",186,660,374,42,"＋   跳到下一个新存档")
+	ui.label(611,693,"自动暂存随调参更新，R 重开保留当前参数。",16,ui.MUTED)
 
 func on(flag):
 	return "开" if flag else "关"
 
+func compare(ui,id):
+	if id=="plan_cancel":
+		plan = -1
+		return ""
+	if id!="plan_apply":
+		plan = int(id.right(1))
+		return ""
+	if plan<0: return ""
+	var p = Store.comparison(plan)
+	if locked and not fixed:
+		p.locked = true
+		p.start.seed = start.seed
+	var title = Store.PLANS[plan]
+	plan = -1
+	# Keep the developer's visual overlays when changing combat parameters.
+	p.layers = ui.lab.layers.duplicate()
+	return load_and_start(ui,p,title,true)
+
+func load_and_start(ui,p,title,debugged):
+	if not bank.write(2,capture(ui),"切换前备份"): return "备份失败，已取消切换"
+	if not apply(ui,p,debugged): return "读取失败，当前局已保留"
+	autosave(ui)
+	return status if failed else "已载入 · "+title
+
 func action(ui,id):
+	if id=="slot_more":
+		choose(bank.highest()+1)
+		scroll.value = order.find(selected)
+		return ""
 	if id=="slot_seed":
 		locked = not locked
 		if locked:
@@ -163,6 +230,9 @@ func action(ui,id):
 		return status
 	if id=="slot_cancel":
 		pending = ""
+		return ""
+	if id=="slot_previous":
+		pending = "previous"
 		return ""
 	if id=="slot_read":
 		if not entries[selected].is_empty(): pending = "read"
@@ -182,12 +252,9 @@ func action(ui,id):
 		if not bank.write(selected,capture(ui),title): return "写入失败，请检查存档目录"
 		open(ui)
 		return "已保存 · "+title
-	if op=="read":
-		var chosen = entries[selected].data
-		if not bank.write(2,capture(ui),"切换前备份"): return "备份失败，已取消切换"
-		var title = entries[selected].title
-		if not apply(ui,chosen,selected!=0): return "读取失败，当前局已保留"
-		autosave(ui)
+	if op in ["read","previous"]:
+		var source = previous if op=="previous" else entries[selected]
+		var msg = load_and_start(ui,source.data,source.title,selected!=0)
 		open(ui)
-		return status if failed else "已载入 · "+title
+		return msg
 	return ""

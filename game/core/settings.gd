@@ -4,7 +4,10 @@ const LEGACY = "user://combat_04.cfg"
 const PREVIOUS = "user://combat_043.cfg"
 const PROFILE = "user://combat_050.cfg"
 const REPLACED = ["blind","length","period","patrol_period"]
+const GROUP = ["aggro_limit","attack_limit","aggro_max","attack_max","protect_steps","hold_distance","stall_steps","dry_steps"]
 const LIMITS = {
+	"aggro_max":[1,1500],"attack_max":[1,1500],"protect_steps":[0,100],"hold_distance":[2,20],
+	"stall_steps":[1,100],"dry_steps":[1,100],
 	"health":[1,9999], "power":[1,999], "blind":[0,29], "length":[1,30],
 	"width":[1,9], "pierce":[0,30], "ram":[1,999],
 	"max_energy":[1,999], "initial_energy":[0,999], "move_gain":[0,999], "attack_cost":[1,999],
@@ -22,7 +25,7 @@ const LIMITS = {
 	"spawn_interval":[1,999],"wild_interval":[1,999],
 	"spawn_min":[1,100],"spawn_max":[1,100],"wild_min":[1,100],"wild_max":[1,100]
 }
-const FLAGS = ["patrol","limited","occlusion","attacks","charging","movement","collision","infinite_energy",
+const FLAGS = ["aggro_limit","attack_limit","patrol","limited","occlusion","attacks","charging","movement","collision","infinite_energy",
 	"hunt_enabled","hunt_charge","hunt_vision","hunt_limit","hunt_bonus","spawn_enabled"]
 
 static func valid(r):

@@ -328,7 +328,7 @@ func test():
 	press(KEY_ENTER)
 	check(not run.state.rules.hunt_enabled,"R keeps quick mode")
 	press(KEY_F2)
-	await read_slot(0)
+	await read_slot(-1) # Original input recording uses v0.6.2 rules.
 	press(KEY_ESCAPE)
 	await keyboard_route(replay.CAUTIOUS)
 	await capture("v060_fixed_survivor")
