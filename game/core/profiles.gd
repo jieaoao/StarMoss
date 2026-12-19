@@ -4,7 +4,8 @@ const Settings = preload("res://core/settings.gd")
 const World = preload("res://core/world.gd")
 const Config = World.Config
 const FIRST = 4
-const PREVIOUS = -1
+const PREVIOUS = -2
+const CLASSIC = -1
 const PAGE = 12
 const PLANS = ["A 原始对照","B 降低密度","C 行为优化","D 综合优化"]
 var folder = "user://presets_062"
@@ -15,12 +16,15 @@ static func defaults(fixed=false):
 		"start":World.spec(1),"fixed":fixed,"locked":false,"caps":{},
 		"layers":{"warning":true,"charge":true},"atlas":{},"ranges":false,"intents":false}
 
-static func comparison(index):
+static func comparison(index,modern=false):
 	var p = defaults()
 	var cfg = ConfigFile.new()
 	cfg.load("res://balance.cfg")
 	for k in cfg.get_section_keys("close_combat"): p.rules[k] = cfg.get_value("close_combat",k)
 	for k in cfg.get_section_keys("close_map"): p.world[k] = cfg.get_value("close_map",k)
+	if not modern:
+		p.rules.aggro_max = 3
+		p.rules.tactics = false
 	p.world.density = 80 if index%2 else 100
 	p.rules.aggro_limit = index>=2
 	p.rules.attack_limit = index>=2
@@ -92,20 +96,23 @@ func read_file(file):
 	var cfg = ConfigFile.new()
 	if cfg.load(file)!=OK: return {}
 	var data = cfg.get_value("preset","data",{})
-	if data is Dictionary and data.get("rules") is Dictionary and not data.rules.has("aggro_limit"):
+	if data is Dictionary and data.get("rules") is Dictionary and (not data.rules.has("tactics") or not data.rules.has("aggro_limit")):
 		var base = Settings.defaults()
-		for key in Settings.GROUP:
+		for key in Settings.GROUP+Settings.TACTICS:
 			if not data.rules.has(key): data.rules[key] = base[key]
 	if not valid(data): return {}
 	return {"data":data,"title":str(cfg.get_value("preset","title","")),"time":str(cfg.get_value("preset","time",""))}
 
 func read(slot,fixed=false):
-	if slot==PREVIOUS:
+	if slot in [PREVIOUS,CLASSIC]:
 		var p = defaults(fixed)
+		p.rules.tactics = false
+		p.rules.aggro_max = 3
+		if slot==PREVIOUS: return {"title":"旧版默认 v0.6.3","data":p,"time":"只读"}
 		p.rules.aggro_limit = false
 		p.rules.attack_limit = false
 		return {"title":"旧版默认 v0.6.2","data":p,"time":"只读"}
-	if slot==0: return {"title":"默认设置 v0.6.3","data":defaults(fixed),"time":"只读"}
+	if slot==0: return {"title":"默认设置 v0.6.4","data":defaults(fixed),"time":"只读"}
 	if slot==3:
 		var old = Settings.read_profile(legacy_path)
 		if old.is_empty(): return {}

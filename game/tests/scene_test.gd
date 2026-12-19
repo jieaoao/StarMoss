@@ -227,7 +227,7 @@ func test():
 	for dir in run.DIRS:
 		for p in run.weapon.cells(run,dir):
 			all_cells[p] = run.foe_at(p)!=null
-	check(all_cells==game.markings[4][0] and all_cells[Vector2i(14,13)],"four direction preview")
+	check(all_cells==game.markings[4][0] and all_cells[run.state.foes[11].pos],"four direction preview")
 	var preview = run.weapon.cells(run,Vector2i.UP)
 	await create_timer(0.5).timeout
 	await capture("v060_fixed_target")
@@ -236,7 +236,7 @@ func test():
 	press(KEY_Q)
 	await create_timer(0.6).timeout
 	await capture("v060_fixed_lane")
-	click(game.cell(Vector2i(14,13)))
+	click(game.cell(run.state.foes[11].pos))
 	press(KEY_F2)
 	await tap("tab3")
 	await tap("view_visible")
@@ -254,8 +254,9 @@ func test():
 	press(KEY_UP)
 	press(KEY_UP)
 	check(run.state.player.hp==100 and run.state.player.energy==0 and run.state.gold==0 and run.state.kills==1,"lane kill")
-	press(KEY_W)
-	press(KEY_W)
+	for i in 4:
+		if run.state.gold: break
+		press(KEY_W)
 	check(run.state.gold==1 and run.state.growth.level==2,"coin")
 	press(KEY_Z)
 	check(run.state.gold==0 and run.state.kills==1,"undo coin")
@@ -313,7 +314,7 @@ func test():
 	game.lab.layers = {"charge":true,"warning":true}
 	await hunt_ui()
 	press(KEY_F2)
-	await read_slot(0)
+	await read_slot(-2) # v0.6.3 map-clear recording
 	await tap("tab8")
 	await tap("preset0")
 	press(KEY_ESCAPE)

@@ -109,7 +109,7 @@ func changed(ui,id):
 
 func open(ui):
 	entries.clear()
-	order = [0,Store.PREVIOUS,1,2,3]
+	order = [0,Store.PREVIOUS,Store.CLASSIC,1,2,3]
 	var last = bank.highest()
 	var end = Store.FIRST+Store.PAGE*(1+int((last-Store.FIRST+1)/float(Store.PAGE)))
 	order.append_array(range(Store.FIRST,end))
@@ -170,7 +170,7 @@ func panel(ui):
 		ui.label(611,352,"初始能量 %d / %d     攻击耗能 %d"%[r.initial_energy,r.max_energy,r.attack_cost],16)
 		ui.label(611,385,"狂猎 %s     刷新 %s     无敌 %s"%[on(r.hunt_enabled),on(r.spawn_enabled),on(p.invincible)],16)
 		ui.label(611,419,"怪物生命 %d     追击间隔 %d     感知 %d"%[r.enemy_health,r.period,r.sight],16)
-		ui.label(611,449,"追击 %s    攻击 %s    密度 %d%%"%[str(r.aggro_max) if r.aggro_limit else "不限",str(r.attack_max) if r.attack_limit else "不限",p.world.density],15,ui.MUTED)
+		ui.label(611,449,"战术%s    追击 %s    攻击 %s    密度 %d%%"%[on(r.tactics),str(r.aggro_max) if r.aggro_limit else "不限",str(r.attack_max) if r.attack_limit else "不限",p.world.density],15,ui.MUTED)
 	if selected<4: ui.label(611,490,"只读预设，请选择编号存档另存。",16,ui.MUTED)
 	if pending:
 		var prompt = "覆盖选中的手动存档？" if pending=="write" else "切换预设会清空本局，原参数将自动备份。"
@@ -197,11 +197,11 @@ func compare(ui,id):
 		plan = int(id.right(1))
 		return ""
 	if plan<0: return ""
-	var p = Store.comparison(plan)
+	var p = Store.comparison(2 if plan==4 else plan,plan==4)
 	if locked and not fixed:
 		p.locked = true
 		p.start.seed = start.seed
-	var title = Store.PLANS[plan]
+	var title = "新版战术" if plan==4 else Store.PLANS[plan]
 	plan = -1
 	# Keep the developer's visual overlays when changing combat parameters.
 	p.layers = ui.lab.layers.duplicate()

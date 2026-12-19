@@ -354,6 +354,11 @@ func debug_edit(key, delta = 0) -> bool:
 			r.initial_energy = mini(r.initial_energy,r.max_energy)
 			for f in state.foes:
 				match key:
+					"tactics":
+						if not f.wild and (f.last!=null or f.known!=null or f.role or f.warning or f.cool or f.yielded):
+							Pursuit.Tactics.reset(f)
+							Pursuit.calm(f)
+							if f.warning: f.mode = "warning"
 					"enemy_health":
 						f.hp = clampi(f.hp+delta,1,r.enemy_health)
 					"radius":
@@ -367,9 +372,13 @@ func debug_edit(key, delta = 0) -> bool:
 					"search_time":
 						f.search = mini(f.search,r.search_time)
 					"attacks","charging","charge_time","warning_time","enemy_min","enemy_max","enemy_width":
+						if r.tactics and not f.wild and f.warning: continue
 						Pursuit.unlock(f)
 						if f.mode=="warning":
 							f.mode = "chase" if f.last!=null else "return"
+	if state.rules.tactics and key=="tactics":
+		for f in state.foes:
+			if f.warning and not f.wild: f.slot = true
 	if key in ["stop","hunt_goal","spawn_enabled","hunt_enabled","clear","remove_dynamic","spawn"]:
 		state.complete = false
 		check_goal()

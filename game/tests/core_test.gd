@@ -194,7 +194,7 @@ func test_ai():
 	run.act(U)
 	check(watcher.mode=="chase","one open path at corner")
 	run.act(R)
-	check(watcher.mode=="search" and watcher.last==R,"wall starts search")
+	check(watcher.mode=="memory" and watcher.last==R,"wall starts search")
 	for i in 3:
 		run.act(D)
 		check(watcher.last==R,"blocked actions do not reduce search")
@@ -213,7 +213,7 @@ func test_ai():
 	watcher.mode = "return"
 	watcher.wait = 1
 	run.act(R)
-	check(watcher.mode=="alert" and watcher.last==Vector2i.ZERO,"return can reacquire")
+	check(watcher.mode=="memory" and watcher.last==Vector2i.ZERO,"return can reacquire through contact")
 	setup("P..",{"radius":1,"sight":0,"length":1})
 	run.start(["P......E"],run.state.rules)
 	watcher = run.state.foes[0]
@@ -230,7 +230,8 @@ func test_ai():
 	run.act(R)
 	for i in 4:
 		run.act(R if i in [0,1,3] else L)
-	check(watcher.mode=="return" and watcher.last==null,"lose aggro behind wall")
+	for i in 3: run.wait_turn()
+	check(watcher.mode in ["return","patrol"] and watcher.last==null and watcher.known==null,"lose aggro behind wall")
 	setup("P..",{"movement":false,"charging":false})
 	run.start(["P....","....E","....."],run.state.rules)
 	run.state.rules.enemy_width = 3
@@ -264,12 +265,12 @@ func test_ai():
 	s = run.state
 	f = s.foes[0]
 	run.attack(R)
-	check(f.hp==20 and f.mode=="alert" and f.charge==1 and f.last==Vector2i.ZERO,"out of sight hit")
-	for i in 4:
+	check(f.hp==20 and f.mode=="memory" and not f.sees and f.charge==0 and f.last==Vector2i.ZERO,"hit reveals origin without extending sight")
+	for i in 7:
 		run.wait_turn()
-		if i<3:
-			check(f.mode=="search" and f.last==Vector2i.ZERO and f.search==3-i,"search remembers last")
-	check(f.last==null and f.mode=="return" and f.hp==20 and not f.charge,"lost aggro no heal")
+		if i<6:
+			check(f.mode==("memory" if i<3 else "search") and f.last==Vector2i.ZERO and f.search==5-i,"search remembers last")
+	check(f.last==null and f.mode in ["return","patrol"] and f.hp==20 and not f.charge,"lost aggro no heal")
 	run.wait_turn()
 	check(f.mode=="patrol","resume")
 	setup("P....E",{"sight":4,"radius":0,"leash":4})
@@ -281,7 +282,7 @@ func test_ai():
 	f = run.state.foes[0]
 	run.act(R)
 	run.act(L)
-	check(f.mode=="search","lost sight")
+	check(f.mode=="memory","lost sight")
 	run.act(R)
 	check(f.mode=="chase","reacquired")
 	setup("P....E",{"power":1})
@@ -396,7 +397,7 @@ func test_debug():
 		check(run.debug_edit(k) and run.state.rules[k]!=original,"toggle "+k)
 	for k in run.Settings.LIMITS:
 		var n = run.state.rules[k]
-		var delta = 1 if k in ["spawn_min","wild_min"] else 2
+		var delta = 1 if k in ["spawn_min","wild_min","front_min"] else 2
 		check(run.debug_edit(k,delta) and run.state.rules[k]==n+delta,"edit "+k)
 	run.debug_edit("invincible")
 	var path = "user://test_only_04.cfg"
@@ -444,7 +445,7 @@ func test_contact_priority():
 	check(run.state.player.hp==92 and run.state.foes[1].hp==30,"wall prevents adjacent ram")
 	setup("EPE",{"period":1,"enemy_health":8})
 	run.act(L)
-	check(run.state.player.hp==92 and run.state.foes[0].pos==R and run.state.gold==1,"move after ram kill still safe")
+	check(run.state.player.hp==92 and run.state.player.pos==Vector2i.ZERO and run.state.foes[0].pos==2*R and run.state.gold==1,"ram kill safe, other foe holds firing distance")
 	setup("P.E",{"period":1,"charge_time":1})
 	run.act(R)
 	check(run.state.player.hp==100 and run.state.foes[0].warning==1,"approach can start a warning")
@@ -520,7 +521,7 @@ func test_energy():
 	run.attack(R)
 	run.attack(L)
 	run.wait_turn()
-	check(run.state.foes[0].pos==R*2 and run.state.foes[0].charge==3,"attack miss wait tick")
+	check(run.state.foes[0].pos==R*3 and run.state.foes[0].charge==3,"hold firing position on missed shot")
 	run.wait_turn()
 	check(run.state.foes[0].warning==1 and not run.attack(R),"zero energy warning")
 	run.debug_edit("fill")

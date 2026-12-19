@@ -16,6 +16,7 @@ static func eligible(s,pos):
 static func enlist(s,f):
 	if f.wild or s.hunt.phase!="active" or not eligible(s,f.pos):
 		return
+	AI.Tactics.reset(f)
 	f.wild = true
 	f.waiting = false
 	f.resting = 0
@@ -39,16 +40,26 @@ static func expand(s):
 static func release(run,f):
 	f.wild = false
 	AI.calm(f)
+	AI.Tactics.reset(f)
 	var s = run.state
 	f.wait = s.rules.period
-	if Nav.visible(run,f,s.player.pos):
+	if Nav.visible(run,f,s.player.pos) and (not s.rules.tactics or not s.rules.limited or Nav.distance(f.pos,s.player.pos)<=s.rules.chase_range):
 		f.mode = "chase"
 		f.last = s.player.pos
+		if s.rules.tactics:
+			f.sees = true
+			f.known = f.last
+			f.sent = true
+			f.role = 3
 		f.search = s.rules.search_time
 	elif f.area.has(f.pos):
 		f.mode = "patrol"
 		f.wait = s.rules.patrol_period
 	if f.warning:
+		if s.rules.tactics:
+			f.role = 1
+			f.hunt_lock = true
+			f.slot = true
 		f.mode = "warning"
 
 static func enter(run,phase):

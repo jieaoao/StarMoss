@@ -46,4 +46,6 @@ func fire(run, dir: Vector2i):
 	for point in line:
 		var foe = run.foe_at(point)
 		if foe:
+			if s.rules.tactics and s.rules.broadcast and not foe.wild and not foe.sent and foe.hp<=s.rules.power:
+				run.events.append({"type":"signal_origin","pos":foe.pos})
 			Damage.hit(s, foe, s.rules.power, run.events)

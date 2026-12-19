@@ -162,7 +162,7 @@ func sample():
 
 func _init():
 	for path in OS.get_cmdline_user_args():
-		check(Store.new().read_file(path).get("data")==Store.comparison(2),"match existing 03")
+		check(Store.new().read_file(path).get("data")==Store.comparison(2,true),"match existing 03")
 	group()
 	hunting()
 	plans()

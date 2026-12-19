@@ -5,7 +5,13 @@ const PREVIOUS = "user://combat_043.cfg"
 const PROFILE = "user://combat_050.cfg"
 const REPLACED = ["blind","length","period","patrol_period"]
 const GROUP = ["aggro_limit","attack_limit","aggro_max","attack_max","protect_steps","hold_distance","stall_steps","dry_steps"]
+const TACTICS = ["tactics","broadcast","yield_lane","signal_range","chase_range","memory_steps","sweep_steps","attack_rest","seat_guard","front_count","flank_count","reserve_count","front_min","front_max","flank_min","flank_max","reserve_min","reserve_max","plan_radius","wait_bonus","yield_rest"]
 const LIMITS = {
+	"signal_range":[1,20],"chase_range":[1,100],"memory_steps":[0,50],"sweep_steps":[0,50],
+	"attack_rest":[0,50],"seat_guard":[0,50],"wait_bonus":[1,100],"yield_rest":[0,50],"plan_radius":[1,10],
+	"front_count":[0,1500],"flank_count":[0,1500],"reserve_count":[0,1500],
+	"front_min":[1,30],"front_max":[1,30],"flank_min":[1,30],"flank_max":[1,30],
+	"reserve_min":[1,30],"reserve_max":[1,30],
 	"aggro_max":[1,1500],"attack_max":[1,1500],"protect_steps":[0,100],"hold_distance":[2,20],
 	"stall_steps":[1,100],"dry_steps":[1,100],
 	"health":[1,9999], "power":[1,999], "blind":[0,29], "length":[1,30],
@@ -25,11 +31,12 @@ const LIMITS = {
 	"spawn_interval":[1,999],"wild_interval":[1,999],
 	"spawn_min":[1,100],"spawn_max":[1,100],"wild_min":[1,100],"wild_max":[1,100]
 }
-const FLAGS = ["aggro_limit","attack_limit","patrol","limited","occlusion","attacks","charging","movement","collision","infinite_energy",
+const FLAGS = ["tactics","broadcast","yield_lane","aggro_limit","attack_limit","patrol","limited","occlusion","attacks","charging","movement","collision","infinite_energy",
 	"hunt_enabled","hunt_charge","hunt_vision","hunt_limit","hunt_bonus","spawn_enabled"]
 
 static func valid(r):
 	return (r.enemy_min<=r.enemy_max and r.spawn_min<=r.spawn_max and r.wild_min<=r.wild_max
+		and r.front_min<=r.front_max and r.flank_min<=r.flank_max and r.reserve_min<=r.reserve_max
 		and r.kills_1<r.kills_2 and r.kills_2<r.kills_3)
 
 static func bounded(key,value):

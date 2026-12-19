@@ -17,11 +17,14 @@ static func clear_target(f):
 	f.waiting = false
 
 static func opportunity(run,f,p):
+	return in_position(run,f.pos,p)
+
+static func in_position(run,pos,p):
 	var r = run.state.rules
-	var delta = (p-f.pos).abs()
-	if maxi(delta.x,delta.y)>r.enemy_max or mini(delta.x,delta.y)>r.enemy_width/2: return false
+	var delta = (p-pos).abs()
+	if maxi(delta.x,delta.y)>r.enemy_max or mini(delta.x,delta.y)*2>=r.enemy_width: return false
 	for d in run.DIRS:
-		if p in Forward.rays(run,f.pos,d,r.enemy_min,r.enemy_max,r.enemy_width): return true
+		if p in Forward.rays(run,pos,d,r.enemy_min,r.enemy_max,r.enemy_width): return true
 	return false
 
 static func earlier(a,b):
@@ -31,6 +34,7 @@ static func earlier(a,b):
 
 static func withdraw(s,f):
 	clear_target(f)
+	f.role = 0
 	f.wait = 1+(f.id-1)%s.rules.patrol_period
 
 # After a hunt, release excess targets immediately but stagger the return walks.
@@ -45,8 +49,9 @@ static func trim(run,after_hunt=false):
 		if f.warning:
 			remaining -= 1
 		elif f.last!=null:
-			var d = Nav.distance(f.pos,s.player.pos)
-			active.append({"foe":f,"rank":[int(f.guard<=0),int(not opportunity(run,f,s.player.pos)),d,f.id]})
+			var p = f.last if s.rules.tactics else s.player.pos
+			var d = Nav.distance(f.pos,p)
+			active.append({"foe":f,"rank":[int(f.guard<=0),int(not opportunity(run,f,p)),d,f.id]})
 	if active.size()<=remaining: return
 	active.sort_custom(earlier)
 	for i in range(maxi(0,remaining),active.size()):
@@ -168,14 +173,15 @@ static func spacing(run,f):
 	return [] if step==null else [step]
 
 static func counts(run):
-	var c = {"pursuing":0,"charging":0,"warning":0,"occupied":0,"near":0,"waiting":0,"wild":0}
+	var c = {"sensed":0,"pursuing":0,"charging":0,"warning":0,"occupied":0,"near":0,"waiting":0,"wild":0}
 	for f in run.state.foes:
+		if f.sees: c.sensed += 1
 		if f.last!=null or f.warning:
 			c.pursuing += 1
 			if f.wild: c.wild += 1
 		if f.warning: c.warning += 1
 		elif f.charge and (run.state.rules.hunt_charge if f.wild else run.state.rules.charging): c.charging += 1
-		if f.warning or f.charge: c.occupied += 1
+		if f.warning or f.charge or (run.state.rules.tactics and f.slot): c.occupied += 1
 		if f.waiting: c.waiting += 1
 		if Nav.distance(f.pos,run.state.player.pos)==1 and run.can_cross(f.pos,run.state.player.pos): c.near += 1
 	return c

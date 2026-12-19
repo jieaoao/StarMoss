@@ -40,7 +40,7 @@ static func refresh(ui):
 					var p = Vector2i(x,y)
 					if v.get("sight") and Nav.in_range(s,f,p):
 						reach[p] = true
-					if v.get("visible") and Nav.visible(run,f,p):
+					if v.get("visible") and Nav.visible(run,f,p) and (f.wild or not r.tactics or not r.limited or Nav.distance(f.pos,p)<=r.chase_range):
 						seen[p] = true
 					if v.get("leash") and not f.wild and s.rules.limited and Nav.within_home(s,f,p):
 						for d in run.DIRS:
@@ -97,6 +97,30 @@ static func labels(ui):
 		var p = ui.cell(f.pos)
 		if ui.intents and not moving.has(f.id):
 			ui.draw_circle(p+Vector2(-10,8),3,Color(ui.GOLD))
+		var layers = ui.lab.layers
+		if layers.get("known") and f.known!=null:
+			var last = ui.cell(f.known)
+			ui.draw_line(last-Vector2(8,0),last+Vector2(8,0),Color(ui.TEAL),3)
+			ui.draw_line(last-Vector2(0,8),last+Vector2(0,8),Color(ui.TEAL),3)
+		var dest = f.target if f.target!=null else (f.goal if f.mode=="patrol" else (f.home if f.mode=="return" else f.last))
+		if f.role: dest = f.target
+		if layers.get("target") and dest!=null and not f.warning:
+			ui.draw_rect(Rect2(ui.cell(dest)-Vector2(11,11),Vector2(22,22)),Color(ui.GOLD),false,2)
+		var parts = []
+		if layers.get("role") and f.role: parts.append(AI.Tactics.ROLES[f.role])
+		if layers.get("permits"):
+			if f.wild: parts.append("猎")
+			elif f.slot or f.warning: parts.append("追攻")
+			elif f.last!=null: parts.append("追")
+			elif f.sees: parts.append("见")
+		if layers.get("memory") and not f.sees and f.known!=null:
+			var r = ui.run.state.rules
+			parts.append("忆"+str(maxi(0,r.memory_steps+r.sweep_steps-f.lost)))
+		if ui.cam.scale>=0.65 and not parts.is_empty():
+			var note = " ".join(parts)
+			var w = note.length()*13+4
+			ui.rect(p.x-w*0.5,p.y+12,w,16,ui.INK)
+			ui.center(p.x,p.y+25,note,12,ui.GOLD)
 		var marked = ui.lab.layers.get("group") and (f.last!=null or f.warning)
 		if (ui.lab.layers.get("mode") or marked) and ui.cam.scale>=0.65:
 			ui.rect(p.x-16,p.y-31,32,16,ui.INK)

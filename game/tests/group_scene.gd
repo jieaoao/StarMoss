@@ -5,8 +5,8 @@ func test():
 	sandbox_profiles()
 	var prefs = game.profiles
 	var store = prefs.bank
-	var old = store.comparison(2)
-	for k in store.Settings.GROUP: old.rules.erase(k)
+	var old = store.comparison(2,true)
+	for k in store.Settings.GROUP+store.Settings.TACTICS: old.rules.erase(k)
 	var config = ConfigFile.new()
 	config.set_value("preset","data",old)
 	config.set_value("preset","title","短兵相接")
@@ -18,7 +18,7 @@ func test():
 	press(KEY_F2)
 	await tap("tab10")
 	await tap("slot6")
-	check(prefs.entries[6].data==store.comparison(2),"migrate without writing")
+	check(prefs.entries[6].data==store.comparison(2,true),"migrate without writing")
 	await tap("slot_seed")
 	var map_seed = prefs.start.seed
 	await tap("tab11")

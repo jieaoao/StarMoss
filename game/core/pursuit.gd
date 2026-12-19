@@ -1,11 +1,13 @@
 extends RefCounted
 
+const Tactics = preload("res://core/tactics.gd")
+const Formation = preload("res://core/formation.gd")
 const Group = preload("res://core/engagement.gd")
 const Dice = preload("res://core/random.gd")
 const Damage = preload("res://core/damage.gd")
 const Nav = preload("res://core/navigation.gd")
 const Forward = preload("res://core/forward.gd")
-const MODES = {"patrol":"巡逻","alert":"警觉","chase":"追击","warning":"预警","search":"搜索","return":"返回"}
+const MODES = {"memory":"追忆","watch":"警觉","patrol":"巡逻","alert":"警觉","chase":"追击","warning":"预警","search":"搜索","return":"返回"}
 
 static func label(f,r):
 	if f.warning: return "预警"
@@ -16,18 +18,22 @@ static func label(f,r):
 
 static func create(run,pos,test):
 	var s = run.state
-	return {"id":s.next_id, "test":test, "wild":false, "dynamic":false, "pos":pos, "home":pos, "hp":s.rules.enemy_health,
+	var f = {"id":s.next_id, "test":test, "wild":false, "dynamic":false, "pos":pos, "home":pos, "hp":s.rules.enemy_health,
 		"area":Nav.territory(run,pos), "goal":null, "previous":null, "last":null,
 		"mode":"patrol", "wait":1+(s.next_id-1)%s.rules.patrol_period,
-		"retreat":0,"guard":0,"resting":0,"stalled":0,"best":-1,"dry":0,"slot":false,"waiting":false,
+		"hunt_lock":false,"retreat":0,"guard":0,"resting":0,"stalled":0,"best":-1,"dry":0,"slot":false,"waiting":false,
 		"search":0,"charge":0,"warning":0,"locked":[],"direction":Vector2i.ZERO}
+	Tactics.reset(f)
+	return f
 
 static func attack_area(run,f,d):
 	var r = run.state.rules
 	return Forward.rays(run,f.pos,d,r.enemy_min,r.enemy_max,r.enemy_width)
 
 static func route(run,f):
-	if f.retreat: return []
+	if f.retreat or f.mode=="watch" or f.warning: return []
+	if run.state.rules.tactics and not f.wild and f.role:
+		return Nav.path(run,f,f.target)
 	if f.waiting and f.mode!="search": return Group.spacing(run,f)
 	match f.mode:
 		"patrol":
@@ -82,7 +88,7 @@ static func observe(run,f,struck):
 
 static func prepare(run,f,seen,ram_ready):
 	var r = run.state.rules
-	if f.last==null or not r.attacks or f.waiting:
+	if f.last==null or not r.attacks or f.waiting or (r.tactics and not f.wild and not f.slot):
 		return false
 	f.charge = mini(r.charge_time,f.charge+1) if (r.hunt_charge if f.wild else r.charging) else r.charge_time
 	if ram_ready or not seen or f.charge<r.charge_time:
@@ -146,14 +152,27 @@ static func advance(run,contacted,origin):
 		if e.type=="hit" and e.id!=0:
 			struck[e.id] = true
 	var settled = false
-	var permits = Group.allocate(run,struck,contacted)
-	for f in s.foes.duplicate():
+	var permits = {}
+	var order = s.foes.duplicate()
+	var ctx = {"spent":{},"reserved":{},"contacted":contacted}
+	if s.rules.tactics:
+		var normal = Tactics.allocate(run,struck,contacted)
+		var i = 0
+		for j in order.size():
+			if not order[j].wild:
+				order[j] = normal[i]
+				i += 1
+	else:
+		permits = Group.allocate(run,struck,contacted)
+	for f in order:
 		if s.player.hp<=0:
 			break
 		var bumped = contacted==f.id
 		var prior_events = run.events.size()
 		var seen = false
-		if permits.get(f.id,true) or f.last!=null or f.warning:
+		var smart = s.rules.tactics and not f.wild
+		if smart: seen = f.sees
+		elif permits.get(f.id,true) or f.last!=null or f.warning:
 			seen = observe(run,f,struck.has(f.id) or bumped)
 		if f.warning>0:
 			f.warning -= 1
@@ -165,7 +184,13 @@ static func advance(run,contacted,origin):
 				Damage.hit(s,s.player,s.rules.enemy_power,run.events)
 			settled = true
 			unlock(f)
+			if smart:
+				f.cool = 0 if f.hunt_lock else s.rules.attack_rest
+				f.hunt_lock = false
+				f.hold = 0
+				if f.last!=null: f.mode = "chase" if seen else "memory"
 			if f.mode=="warning":
+				if smart: f.role = 0
 				f.mode = "patrol" if f.area.has(f.pos) else "return"
 		else:
 			# Only a foe already next to a stationary player may ram. A due
@@ -173,8 +198,14 @@ static func advance(run,contacted,origin):
 			var ram_ready = (not bumped and s.rules.movement and f.wait<=1
 				and origin==s.player.pos and run.can_cross(f.pos,origin))
 			if not prepare(run,f,seen,ram_ready and s.rules.collision):
-				move(run,f,bumped,ram_ready)
-		if f.mode=="search":
+				if smart and f.role>0:
+					Formation.advance(run,f,bumped,ram_ready,ctx)
+				elif not ctx.spent.has(f.id):
+					if f.mode=="watch":
+						if s.rules.movement: f.wait = maxi(1,f.wait-1)
+					else:
+						move(run,f,bumped,ram_ready)
+		if not smart and f.mode=="search":
 			f.search -= 1
 			if f.search<=0:
 				calm(f)
@@ -186,6 +217,6 @@ static func advance(run,contacted,origin):
 				var e = run.events[i]
 				if e.type=="collision" or (e.type=="strike" and s.player.pos in e.cells):
 					s.contacts[f.id] = true
-	if settled: Group.trim(run)
+	if settled and not s.rules.tactics: Group.trim(run)
 	run.occupancy.clear()
 	run.paths = null

@@ -92,7 +92,7 @@ func draw_hud():
 	else:
 		label(222,49,run.World.title(s.board),15,run.World.Config.COLORS[s.board.theme_id-1],true)
 	panel(350,26,88,32,"163638","235258")
-	center(394,48,"v0.6.3",16,TEAL,true)
+	center(394,48,"v0.6.4",16,TEAL,true)
 	button("stats",466,22,149,40,"C   角色属性")
 	Art.stamp(self,Art.BEAST,Vector2(665,24),2)
 	label(707,49,"存活敌人",17,MUTED)

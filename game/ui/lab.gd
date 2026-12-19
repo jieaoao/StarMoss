@@ -1,6 +1,6 @@
 extends RefCounted
 
-const GROUP = {"aggro_max":"同时追击上限","attack_max":"攻击名额上限","protect_steps":"仇恨保护步数","hold_distance":"等候距离下限","stall_steps":"追击无进展步数","dry_steps":"失去攻击机会步数"}
+const GROUP = {"aggro_max":"同时追击上限","attack_max":"攻击名额上限","protect_steps":"仇恨保护步数","hold_distance":"旧版等候距离","stall_steps":"追击无进展步数","dry_steps":"失去攻击机会步数"}
 const HUNT = {"meter":"当前狂猎值","hunt_max":"狂猎值上限","hunt_step":"每步增长","hunt_kill":"击杀额外增长","hunt_prep":"准备步数","hunt_duration":"狂猎步数","hunt_goal":"目标完成次数","hunt_rest":"恢复步数","hunt_cool":"冷却步数","hunt_period":"狂猎移动间隔","hunt_warning":"猎怪攻击预警"}
 const SPAWN = {"spawn_cap":"普通存活上限","spawn_interval":"普通刷新间隔","spawn_min":"普通每批最少","spawn_max":"普通每批最多","spawn_distance":"最短路径距离"}
 const WILD = {"wild_cap":"狂猎存活上限","wild_interval":"狂猎刷新间隔","wild_min":"狂猎每批最少","wild_max":"狂猎每批最多"}
@@ -9,10 +9,11 @@ const MODES = ["基础战斗","持续刷新","狂猎测试","完整模式"]
 const QUICK = {"zero":"狂猎值清零","boost":"狂猎值设为 90","prepare":"立即预警","begin":"开始狂猎","stop":"结束狂猎","skip_rest":"跳过恢复","skip_cool":"跳过冷却","batch":"刷新一批","remove_dynamic":"清除动态怪"}
 const ENERGY = {"energy":"当前能量","max_energy":"能量上限","initial_energy":"初始能量","move_gain":"移动回能","attack_cost":"攻击耗能"}
 const PLAYER = {"hp":"当前生命","health":"生命上限","power":"普通攻击伤害","ram":"碰撞伤害","near":"攻击最小距离","far":"攻击最大距离","width":"攻击宽度","pierce":"额外穿透","capacity":"回溯上限"}
-const ENEMY = {"enemy_health":"生命上限","enemy_power":"主动攻击伤害","enemy_ram":"碰撞伤害","radius":"巡逻半径","sight":"感知距离","leash":"边界外脱战距离","patrol_period":"巡逻间隔","period":"追击间隔","search_time":"搜索步数","enemy_min":"攻击最小距离","enemy_max":"攻击最大距离","enemy_width":"攻击宽度","charge_time":"充能步数","warning_time":"预警步数"}
+const ENEMY = {"enemy_health":"生命上限","enemy_power":"主动攻击伤害","enemy_ram":"碰撞伤害","radius":"巡逻半径","sight":"感知距离","leash":"边界外脱战距离","patrol_period":"巡逻间隔","period":"追击间隔","search_time":"旧版搜索步数","enemy_min":"攻击最小距离","enemy_max":"攻击最大距离","enemy_width":"攻击宽度","charge_time":"充能步数","warning_time":"预警步数"}
 const SWITCHES = {"patrol":"怪物巡逻","limited":"仇恨范围限制","occlusion":"墙挡视野","attacks":"主动攻击","charging":"攻击需充能","movement":"怪物移动","collision":"碰撞伤害","invincible":"玩家无敌"}
 const LAYERS = {"area":"巡逻区域","sight":"感知范围","visible":"实际视野","leash":"脱战边界","route":"移动路线","attack":"攻击范围","warning":"锁定预警","charge":"充能条","mode":"行为状态","line":"狂猎分界线","spots":"合法刷新区域"}
 var layers = {"warning":true,"charge":true}
+var brain = preload("res://ui/brain.gd").new()
 var target = -1
 var tab = 0
 
@@ -32,8 +33,8 @@ func details(ui,s,f):
 		("免充能    锁定剩余 %d 步" % f.warning if f.wild and not r.hunt_charge else "充能 %d / %d    锁定剩余 %d 步" % [f.charge,r.charge_time,f.warning]),
 		"移动剩余 %d    搜索剩余 %d" % [f.wait,f.search if f.mode=="search" else 0],
 		"巡逻中心 %s    半径 %d" % [f.home,r.radius],
-		"仇恨  "+("玩家  最后在 "+str(f.last) if f.last!=null else "无"),
-		"巡逻目标  "+(str(f.goal) if f.goal!=null else "—")]
+		"记忆  "+(str(f.known) if f.known!=null else "无")+"    "+("可见" if f.sees else "不可见") if r.tactics and not f.wild else "仇恨  "+("玩家  最后在 "+str(f.last) if f.last!=null else "无"),
+		("职责 %s    冷却 %d    等待 %d"%[ui.run.Pursuit.Tactics.ROLES[f.role],f.cool,f.queue_age]) if r.tactics and not f.wild else "巡逻目标  "+(str(f.goal) if f.goal!=null else "—")]
 	for i in info.size():
 		ui.label(964,155+i*26,info[i],16,ui.TEAL if i==0 else ui.WHITE)
 	ui.panel(946,506,294,213)
@@ -59,16 +60,18 @@ func panel_ui(ui,s):
 	ui.label(343,99,"R 保留参数重开    ·    修改战斗参数会清空回溯",16,ui.MUTED)
 	ui.label(777,99,ui.profiles.status,15,ui.RED if ui.profiles.failed else ui.TEAL)
 	ui.button("debug",986,69,108,43,"F2  关闭")
-	var tabs = ["玩家","怪物","行为","显示","能量","狂猎","刷新","奖励","快测","地图","存档","交战"]
+	var tabs = ["玩家","怪物","行为","显示","能量","狂猎","刷新","奖励","快测","地图","存档","交战","战术"]
 	for i in tabs.size():
-		ui.button("tab"+str(i),186+i*76,130,71,46,tabs[i],"on" if tab==i else "normal")
+		ui.button("tab"+str(i),186+i*70,130,65,46,tabs[i],"on" if tab==i else "normal")
 	if tab==10:
 		ui.profiles.panel(ui)
 		return
 	if tab==9:
 		ui.atlas.panel(ui,s)
 		return
-	if tab==11:
+	if tab==12:
+		brain.panel(ui,s)
+	elif tab==11:
 		group_panel(ui,s)
 	elif tab==8:
 		quick_panel(ui,s)
@@ -119,7 +122,7 @@ func panel_ui(ui,s):
 			ui.label(654,426,"当前能量只影响本局。",17,ui.MUTED)
 			ui.label(190,577,"按住 Shift 点击可调 10 点。等待、碰撞和击杀都不额外回能。",16,ui.MUTED)
 		else:
-			ui.label(190,577,"按住 Shift 点击加减可调 10 点。宽度取奇数。更改怪物攻击范围或时序会解除当前锁定。",16,ui.MUTED)
+			ui.label(190,577,"按住 Shift 点击加减可调 10 点。宽度取奇数。新版普通怪已发出的预警仍会结算。",16,ui.MUTED)
 	else:
 		var attrs = SWITCHES if tab==2 else LAYERS
 		var i = 0
@@ -139,6 +142,9 @@ func panel_ui(ui,s):
 	ui.label(186,687,"重开保留基础参数、地图设置和调试开关。局内强化、金币、经验、伤势与回溯清空。",16,ui.MUTED)
 
 func edit(run,id,fast):
+	if id.begins_with("brain"):
+		brain.page = int(id.right(1))
+		return ""
 	if id.begins_with("tab"):
 		tab = int(id.trim_prefix("tab"))
 		return ""
@@ -205,11 +211,11 @@ func group_panel(ui,s):
 		for k in values.size():
 			ui.center(646+k*80,358+j*26,str(values[k]),16,ui.WHITE)
 	ui.label(619,420,"本局受伤    碰撞 %d    敌方主动攻击 %d"%[t.ram_taken,t.strike_taken],16)
-	ui.label(619,450,"等候 %d～%d 格    贴身 %d 只    本局三面围堵 %d 步"%[r.hold_distance,r.hold_distance+1,c.near,t.surrounded],16,ui.MUTED)
+	ui.label(619,450,("新版战术    " if r.tactics else "等候 %d～%d 格    "%[r.hold_distance,r.hold_distance+1])+"贴身 %d 只    本局三面围堵 %d 步"%[c.near,t.surrounded],16,ui.MUTED)
 	ui.rect(186,485,908,1,ui.RIM)
 	var p = ui.profiles
 	if p.plan<0:
-		ui.label(187,511,"短兵相接   ·   25 × 60      A / B 不限名额      C / D 限 3 追 2 攻      首选 C",16,ui.GOLD,true)
+		ui.label(187,511,"旧版对照 · 25 × 60    A / B 不限    C / D 限 3 追 2 攻    新版 5 追 2 攻请到「战术」",16,ui.GOLD,true)
 		for j in 4:
 			ui.button("plan"+str(j),186+j*230,527,218,44,p.Store.PLANS[j]+("  ·  32 只" if j%2 else "  ·  40 只"),"green" if j==2 else "normal")
 	else:
