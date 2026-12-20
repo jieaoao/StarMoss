@@ -91,8 +91,9 @@ func draw_hud():
 		label(226,50,heading,22,VIOLET if s.hunt.phase=="active" else GOLD,true)
 	else:
 		label(222,49,run.World.title(s.board),15,run.World.Config.COLORS[s.board.theme_id-1],true)
-	panel(350,26,88,32,"163638","235258")
-	center(394,48,"v0.6.4",16,TEAL,true)
+	panel(350,19,88,46,"163638","235258")
+	center(394,37,"v0.6.4",14,TEAL,true)
+	center(394,56,"全新战术",15,WHITE,true)
 	button("stats",466,22,149,40,"C   角色属性")
 	Art.stamp(self,Art.BEAST,Vector2(665,24),2)
 	label(707,49,"存活敌人",17,MUTED)

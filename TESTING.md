@@ -1,6 +1,6 @@
 # 测试记录
 
-## 普通版 v0.6.4 · 普通怪战术
+## 普通版 v0.6.4 · 全新战术
 
 - 实际启动器打开 v0.6.4 窗口并正常响应。使用隔离存档和临时副本，原目录 8 个文件摘要一致。战术专项 `godot --headless --path game -s res://tests/tactics_test.gd` 6789 项通过。窗口 `godot --path game -s res://tests/tactics_scene.gd` 78 项通过。含预警保留、回溯重演、视野记忆、单跳通知、让位与狭道、个人冷却、同图对照、F2、旧档、R、冷启动与独立图层。5 张固定图无敌走最短路线，逐步检查重叠、移动和普通名额，均通过。不能据此排除所有地图的局部阻塞或来回走动。
 - core_test 11980、hunt_test 360、group_test 239、scene_test 1502、profile_scene 95、world_test 2929、world_scene 129、group_scene 60 通过。play 旧版路线按原参数重放通过。555、556 是注入的坏地图。batch 20 图首次生成通过。perf 40×75 普通约 6 ms/步，满参与狂猎约 32 ms/步。90×120 极端狂猎约 236 ms/步，仍可能卡顿。

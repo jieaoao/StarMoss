@@ -1,6 +1,6 @@
 # 《吃豆人》｜星苔遗迹
 
-## 普通版 v0.6.4 · 普通怪战术
+## 普通版 v0.6.4 · 全新战术
 
 双击 **启动游戏.cmd**。首次启动从 40×75 随机图底部出发，走到顶端三角出口。每阶段 3 张普通图和 1 张首领殿，前两阶段结束有休整庭院。走完第三座首领殿，从顶部离开即可结算。A、B 仍独立启动。
 
@@ -110,6 +110,6 @@ A、B 仍可用方向键或 WASD 移动并自动攻击。青色线和箭头表�
 
 - 本机启动器使用 D 盘 DevTools 中已有的 Godot 4.6.3 Mono，游戏使用 GDScript。启动器只在自己的进程内设置环境，不改系统配置。
 - 换电脑可用 Godot 4.6.3 标准版打开 [game/project.godot](game/project.godot) 并按 F5。建议 Windows 中文系统和微软雅黑字体。启动器中的引擎路径仅适配当前电脑。
-- 普通版 v0.6.4 存于标签 `v0.6.4` 和 `releases/StarMoss-v0.6.4.zip`。v0.6.3 存于标签 `v0.6.3` 和 `releases/StarMoss-v0.6.3.zip`。v0.6.2 存于标签 `v0.6.2` 和 `releases/StarMoss-v0.6.2.zip`。v0.6.1 存于标签 `v0.6.1` 和 `releases/StarMoss-v0.6.1.zip`。v0.6.0 存于标签 `v0.6.0` 和 `releases/StarMoss-v0.6.0.zip`。v0.5.0 存于标签 `v0.5.0` 和 `releases/StarMoss-v0.5.0.zip`。旧版保留标签 `v0.4.3` 及 `releases/StarMoss-v0.4.3.zip`，保留 `releases/StarMoss-v0.4.2.zip` 自动攻击版、 v0.4.1 旧碰撞版和 v0.4.0 原射程版。恢复旧版时把对应压缩包解压到另一文件夹，双击其中的启动器，避免覆盖当前项目。
+- 普通版 v0.6.4《全新战术》存于标签 `v0.6.4-named` 和 `releases/StarMoss-v0.6.4-全新战术.zip`。命名前的 `v0.6.4` 标签与原归档保留。v0.6.3 存于标签 `v0.6.3` 和 `releases/StarMoss-v0.6.3.zip`。v0.6.2 存于标签 `v0.6.2` 和 `releases/StarMoss-v0.6.2.zip`。v0.6.1 存于标签 `v0.6.1` 和 `releases/StarMoss-v0.6.1.zip`。v0.6.0 存于标签 `v0.6.0` 和 `releases/StarMoss-v0.6.0.zip`。v0.5.0 存于标签 `v0.5.0` 和 `releases/StarMoss-v0.5.0.zip`。旧版保留标签 `v0.4.3` 及 `releases/StarMoss-v0.4.3.zip`，保留 `releases/StarMoss-v0.4.2.zip` 自动攻击版、 v0.4.1 旧碰撞版和 v0.4.0 原射程版。恢复旧版时把对应压缩包解压到另一文件夹，双击其中的启动器，避免覆盖当前项目。
 - 旧三版合集 `releases/StarMoss-v0.3.0.zip`，标签 `v0.3.0`。基础版 v0.1.0、v0.2.0 和 A、B 旧版另行保留。解压到独立目录即可在本机运行。压缩包包含工程、启动器和文档，需本机引擎。
 - [设计规则](GAME_DESIGN.md) · [技术结构](ARCHITECTURE.md) · [验证记录](TESTING.md) · [待办](TODO.md) · [版本记录](CHANGELOG.md) · [协作约定](AGENTS.md)
