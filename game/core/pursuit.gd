@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Orders = preload("res://core/orders.gd")
 const Tactics = preload("res://core/tactics.gd")
 const Formation = preload("res://core/formation.gd")
 const Group = preload("res://core/engagement.gd")
@@ -32,7 +33,7 @@ static func attack_area(run,f,d):
 
 static func route(run,f):
 	if f.retreat or f.mode=="watch" or f.warning: return []
-	if run.state.rules.tactics and not f.wild and f.role:
+	if f.role and (run.state.rules.dual if f.wild else run.state.rules.tactics):
 		return Nav.path(run,f,f.target)
 	if f.waiting and f.mode!="search": return Group.spacing(run,f)
 	match f.mode:
@@ -71,7 +72,7 @@ static func observe(run,f,struck):
 	if struck or Nav.visible(run,f,p):
 		if f.last==null:
 			f.mode = "alert"
-			f.wait = s.rules.hunt_period if f.wild else s.rules.period
+			f.wait = Orders.period(s,f)
 			f.goal = null
 			run.events.append({"type":"alert","id":f.id})
 		else:
@@ -88,7 +89,7 @@ static func observe(run,f,struck):
 
 static func prepare(run,f,seen,ram_ready):
 	var r = run.state.rules
-	if f.last==null or not r.attacks or f.waiting or (r.tactics and not f.wild and not f.slot):
+	if f.tired or (f.wild and (r.dual or r.staged) and not f.slot) or f.last==null or not r.attacks or f.waiting or (r.tactics and not f.wild and not f.slot):
 		return false
 	f.charge = mini(r.charge_time,f.charge+1) if (r.hunt_charge if f.wild else r.charging) else r.charge_time
 	if ram_ready or not seen or f.charge<r.charge_time:
@@ -115,7 +116,7 @@ static func move(run,f,contacted,ram_ready):
 	f.wait -= 1
 	if f.wait>0:
 		return
-	f.wait = s.rules.hunt_period if f.wild else (s.rules.patrol_period if wandering else s.rules.period)
+	f.wait = s.rules.patrol_period*(s.rules.slow if f.tired else 1) if wandering else Orders.period(s,f)
 	if contacted:
 		return
 	if wandering and (f.goal==null or f.goal==f.pos or run.foe_at(f.goal)):
@@ -164,13 +165,15 @@ static func advance(run,contacted,origin):
 				i += 1
 	else:
 		permits = Group.allocate(run,struck,contacted)
+	if (s.rules.dual or s.rules.staged) and s.hunt.phase=="active":
+		Orders.hunters(run,struck,contacted,origin)
 	for f in order:
 		if s.player.hp<=0:
 			break
 		var bumped = contacted==f.id
 		var prior_events = run.events.size()
 		var seen = false
-		var smart = s.rules.tactics and not f.wild
+		var smart = s.rules.dual if f.wild else s.rules.tactics
 		if smart: seen = f.sees
 		elif permits.get(f.id,true) or f.last!=null or f.warning:
 			seen = observe(run,f,struck.has(f.id) or bumped)
@@ -185,7 +188,7 @@ static func advance(run,contacted,origin):
 			settled = true
 			unlock(f)
 			if smart:
-				f.cool = 0 if f.hunt_lock else s.rules.attack_rest
+				f.cool = 0 if f.wild or f.hunt_lock else s.rules.attack_rest
 				f.hunt_lock = false
 				f.hold = 0
 				if f.last!=null: f.mode = "chase" if seen else "memory"
@@ -197,7 +200,8 @@ static func advance(run,contacted,origin):
 			# collision takes priority over starting a new warning, not an old lock.
 			var ram_ready = (not bumped and s.rules.movement and f.wait<=1
 				and origin==s.player.pos and run.can_cross(f.pos,origin))
-			if not prepare(run,f,seen,ram_ready and s.rules.collision):
+			var deny = not f.wild and s.rules.staged and s.hunt.phase=="active" and not s.rules.tactics and not f.slot
+			if deny or not prepare(run,f,seen,ram_ready and s.rules.collision):
 				if smart and f.role>0:
 					Formation.advance(run,f,bumped,ram_ready,ctx)
 				elif not ctx.spent.has(f.id):

@@ -4,6 +4,9 @@ const Settings = preload("res://core/settings.gd")
 const World = preload("res://core/world.gd")
 const Config = World.Config
 const FIRST = 4
+const V651 = -5
+const V65 = -4
+const V641 = -3
 const PREVIOUS = -2
 const CLASSIC = -1
 const PAGE = 12
@@ -100,19 +103,34 @@ func read_file(file):
 		var base = Settings.defaults()
 		for key in Settings.GROUP+Settings.TACTICS:
 			if not data.rules.has(key): data.rules[key] = base[key]
+	if data is Dictionary and data.get("rules") is Dictionary and not data.rules.has("staged"):
+		var defaults_now = Settings.defaults()
+		for k in Settings.NEW:
+			if not data.rules.has(k): data.rules[k] = defaults_now[k]
+	if data is Dictionary and data.get("rules") is Dictionary and not data.rules.has_all(Settings.ANCHOR+Settings.INSIGHT):
+		var base = Settings.defaults()
+		for k in Settings.ANCHOR+Settings.INSIGHT:
+			if not data.rules.has(k): data.rules[k] = base[k]
 	if not valid(data): return {}
 	return {"data":data,"title":str(cfg.get_value("preset","title","")),"time":str(cfg.get_value("preset","time",""))}
 
 func read(slot,fixed=false):
-	if slot in [PREVIOUS,CLASSIC]:
+	if slot in [V651,V65,V641,PREVIOUS,CLASSIC]:
 		var p = defaults(fixed)
+		p.rules.insight_enabled = false
+		if slot==V651: return {"title":"旧版默认 v0.6.5.1","data":p,"time":"只读"}
+		p.rules.anchor_enabled = false
+		if slot==V65: return {"title":"旧版默认 v0.6.5","data":p,"time":"只读"}
+		p.rules.dual = false
+		p.rules.staged = false
+		if slot==V641: return {"title":"旧版默认 v0.6.4.1","data":p,"time":"只读"}
 		p.rules.tactics = false
 		p.rules.aggro_max = 3
 		if slot==PREVIOUS: return {"title":"旧版默认 v0.6.3","data":p,"time":"只读"}
 		p.rules.aggro_limit = false
 		p.rules.attack_limit = false
 		return {"title":"旧版默认 v0.6.2","data":p,"time":"只读"}
-	if slot==0: return {"title":"默认设置 v0.6.4","data":defaults(fixed),"time":"只读"}
+	if slot==0: return {"title":"默认设置 v0.6.5.2","data":defaults(fixed),"time":"只读"}
 	if slot==3:
 		var old = Settings.read_profile(legacy_path)
 		if old.is_empty(): return {}

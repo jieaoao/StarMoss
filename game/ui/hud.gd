@@ -23,6 +23,7 @@ var intents = false
 var sound = true
 var selected = -1
 const Lab = preload("res://ui/lab.gd")
+const AnchorUI = preload("res://ui/anchor_ui.gd")
 var lab = Lab.new()
 const NAMES = {"power":"直线伤害","length":"最远射程","ram":"碰撞伤害","health":"生命上限","pierce":"额外穿透"}
 
@@ -92,8 +93,8 @@ func draw_hud():
 	else:
 		label(222,49,run.World.title(s.board),15,run.World.Config.COLORS[s.board.theme_id-1],true)
 	panel(350,19,88,46,"163638","235258")
-	center(394,37,"v0.6.4",14,TEAL,true)
-	center(394,56,"全新战术",15,WHITE,true)
+	center(394,37,"v0.6.5.1",14,TEAL,true)
+	center(394,56,"测试中" if get("scenes") and get("scenes").active else "回溯锚点",15,WHITE,true)
 	button("stats",466,22,149,40,"C   角色属性")
 	Art.stamp(self,Art.BEAST,Vector2(665,24),2)
 	label(707,49,"存活敌人",17,MUTED)
@@ -137,6 +138,10 @@ func draw_hud():
 			draw_attributes(s)
 		elif overlay == "reward":
 			draw_rewards(s)
+		elif overlay in ["anchor_cover","anchor_return"]:
+			AnchorUI.confirm(self,s)
+		elif overlay=="dead" and run.Anchor.available(s):
+			AnchorUI.death(self,s)
 		else:
 			draw_dialog(s)
 
@@ -191,6 +196,9 @@ func draw_hunt(s):
 			detail = "击杀 %d   金币 +%d" % [h.kills,h.bonus]
 		elif h.phase=="cool":
 			detail = "暂停积累狂猎值"
+	if r.staged and r.hunt_enabled:
+		draw_stages(s)
+		return
 	if not r.hunt_enabled:
 		name_text = "持续刷新" if r.spawn_enabled else "基础战斗"
 		meter = "狂猎关闭"
@@ -207,10 +215,66 @@ func draw_hunt(s):
 	if r.hunt_enabled:
 		center(1182,390,("完成 %d 轮"%h.completed if not s.board.is_empty() else "%d/%d 轮" % [h.completed,r.hunt_goal]),13 if h.completed>=100 or r.hunt_goal>=100 else 15,TEAL if s.complete else tone,true)
 
+func draw_stages(s):
+	var h = s.hunt
+	var r = s.rules
+	var orders = run.Hunt.Orders
+	var title = "探索"
+	var status = "%d / %d"%[h.value,r.hunt_max]
+	var hint = "搜捕 → 围猎 → 暴走"
+	var detail = "每步 +%d   连杀刺激冷却 %d"%[r.hunt_step,h.cd]
+	var ratio = float(h.value)/r.hunt_max
+	var urgent = false
+	var clear_next = ""
+	if h.phase=="active":
+		title = orders.NAMES[h.stage]
+		status = "剩 %d 步 · 击杀 %d"%[h.left,h.kills]
+		ratio = float(h.left)/orders.param(s,"time")
+		var sides = [0,0,0,0]
+		for f in s.foes:
+			if not f.wild: continue
+			var d = f.pos-s.player.pos
+			var side = (1 if d.x>0 else 3) if absi(d.x)>absi(d.y) else (2 if d.y>0 else 0)
+			sides[side] += maxi(1,12-absi(d.x)-absi(d.y))
+		detail = "主袭 "+(["上","右","下","左"][sides.find(sides.max())] if sides.max() else "暂无")
+		hint = "下阶段 · 疲劳，暂停增援"
+		clear_next = "reward"
+		if h.stage<2:
+			var k = orders.KEYS[h.stage+1]
+			hint = "下阶段 %s · 每%d步移动 · %d攻位"%[orders.NAMES[h.stage+1],r[k+"_move"],r[k+"_seats"]]
+			clear_next = k
+		if r["clear_"+clear_next] and h.left<=r.notice:
+			detail += "   %d 步后清空回溯"%h.left
+			urgent = h.left==1
+	elif h.phase=="normal":
+		if h.value>=run.Hunt.alert(r): title = "狂猎预警"
+		var extra = run.Hunt.possible(s)
+		if h.value+r.hunt_step*r.notice+extra>=r.hunt_max or (r.stimulus and h.value+r.hunt_step*r.notice+r.burst_cap>=r.hunt_max):
+			urgent = h.value+r.hunt_step+extra>=r.hunt_max
+			detail = ("本步可能" if urgent else "近期可能")+"进入搜捕"+("并清空回溯" if r.clear_gather else "")
+	else:
+		title = ("疲劳" if h.phase=="rest" else "冷却")+" · %d 步"%h.left
+		detail = "存活奖励 +%d 金 +%d 经验"%[h.bonus,h.bonus_xp] if h.phase=="rest" else "积累速度 %d%% · 保留进度"%r.cool_pct
+		hint = "随后进入冷却" if h.phase=="rest" else "随后恢复正常积累"
+		if h.phase=="rest" and not h.receipt.is_empty():
+			detail = AnchorUI.amount(h.receipt,"xp")
+			hint = AnchorUI.amount(h.receipt,"gold")
+	var color = RED if urgent else (GOLD if title=="狂猎预警" else (VIOLET if h.phase=="active" else TEAL))
+	label(964,342,title,17,color,true)
+	label(1080,342,status,15,WHITE,true)
+	rect(965,351,256,5,"344761")
+	rect(965,351,256*ratio,5,color)
+	if urgent: rect(956,361,274,26,"682535")
+	label(964,381,detail,15,WHITE if urgent else color,true)
+	label(964,405,hint,14,MUTED)
+
 func draw_history(s):
 	var n = run.history.frames.size()
 	var cap = s.rules.capacity
 	panel(946,425,294,73,"142638","305364")
+	if run.Anchor.active(s) and (run.Anchor.available(s) or s.hunt.retry!=""):
+		AnchorUI.history(self,s,n,cap)
+		return
 	label(963,455,"回溯  %d / %d" % [n,cap],16,TEAL,true)
 	var bars = cap if cap <= 12 else 1
 	for i in bars:
@@ -325,5 +389,7 @@ func draw_rewards(s):
 		if attr=="health":
 			center(x+101,413,"同时恢复 %d 点生命" % amount,14,MUTED)
 	center(640,482,"确认后将清空 %d 步回溯历史，上限不变。" % run.history.frames.size(),18,GOLD)
+	if not s.anchor.is_empty():
+		center(640,508,"确认后，锚点将移到强化完成后。主动覆盖次数不变。",16,TEAL)
 	button("cancel",322,523,279,52,"Esc    稍后再选")
 	button("claim",625,523,332,52,"回车    确认强化","green",selected<0)

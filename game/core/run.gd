@@ -16,6 +16,8 @@ const Spawn = preload("res://core/spawning.gd")
 const Edges = preload("res://core/edges.gd")
 const Clock = preload("res://core/clock.gd")
 const History = preload("res://core/history.gd")
+const Anchor = preload("res://core/anchor.gd")
+const Insight = preload("res://core/insight.gd")
 const Damage = preload("res://core/damage.gd")
 const Pursuit = preload("res://core/pursuit.gd")
 const Forward = preload("res://core/forward.gd")
@@ -49,7 +51,8 @@ func start(rows, rules, edges = []):
 	events.clear()
 	state = {
 		"rules":rules.duplicate(true), "turn":0, "rng":rules.seed, "map":[], "edges":edges,
-		"hunt":Hunt.create(), "spawn_left":0, "complete":false,
+		"hunt":Hunt.create(), "anchor":{}, "spawn_left":0, "complete":false,
+		"insight":{}, "insight_spent":{},
 		"peaks":{"normal":Pursuit.Group.counters(),"hunt":Pursuit.Group.counters()},
 		"stats":{"pursuing":0,"charging":0,"warning":0,"surrounded":0,"ram_taken":0,"strike_taken":0,"moves":0,"shots":0,"misses":0,"waits":0,"damage":0,"blue":0,"rare":0,"combat":0,"healed":0,"earned":0},
 		"board":{},"cap_overrides":{},"past":{"started":0,"completed":0,"total":0},"baseline":{},"records":[],
@@ -116,12 +119,15 @@ func wait_turn() -> bool:
 	return act(Vector2i.ZERO,"wait")
 
 func resolve(dir: Vector2i,kind):
+	var previous_round = state.hunt.started
 	events.clear()
 	state.turn += 1
 	var hero = state.player
 	var origin = hero.pos
 	var previous_energy = hero.energy
 	var kills_before = state.kills
+	var wild_before = state.hunt.total
+	var damage_before = state.stats.damage
 	var contacted = -1
 	match kind:
 		"move":
@@ -146,6 +152,9 @@ func resolve(dir: Vector2i,kind):
 			weapon.fire(self,dir)
 		"wait":
 			state.stats.waits += 1
+	if state.rules.dual:
+		state.hunt.prior = state.hunt.heading
+		state.hunt.heading = hero.pos-origin
 	Hunt.expand(state)
 	if state.hunt.phase=="active":
 		for e in events:
@@ -158,10 +167,13 @@ func resolve(dir: Vector2i,kind):
 		Spawn.advance(self)
 	var prior_gold = state.gold
 	if not peaceful():
+		Hunt.sample(self,state.kills-kills_before,state.stats.damage-damage_before,state.hunt.total-wild_before)
 		Hunt.advance(self,state.kills-kills_before)
 	state.stats.earned += state.gold-prior_gold
 	check_goal()
 	summarize(kind,dir,hero.energy-previous_energy,hero.pos!=origin)
+	Insight.expire(state)
+	Anchor.after_action(state,previous_round)
 
 func peaceful():
 	return not state.board.is_empty() and state.board.kind!="field"
@@ -181,8 +193,7 @@ func check_goal():
 func claim(index: int) -> bool:
 	if not Growth.apply_choice(state,index):
 		return false
-	history.clear()
-	events.clear()
+	Anchor.commit(self)
 	return true
 
 func summarize(kind,dir,energy_delta,moved):
@@ -237,7 +248,9 @@ func summarize(kind,dir,energy_delta,moved):
 	if kills:
 		parts.append("击杀 %d" % kills)
 	for event in events:
-		if event.type == "coin":
+		if event.type=="hunt_prize":
+			parts.append("狂猎 +%d 金 +%d 经验"%[event.gold,event.xp])
+		elif event.type == "coin":
 			parts.append("金币 +%d" % event.amount)
 		elif event.type == "heal":
 			parts.append("回血 +%d" % event.amount)
@@ -249,12 +262,16 @@ func summarize(kind,dir,energy_delta,moved):
 func rewind() -> bool:
 	if state.ended or history.frames.is_empty():
 		return false
+	var previous = state
 	state = history.take()
+	Insight.rollback(state,previous)
 	events.clear()
 	return true
 
 func finish():
 	if state.player.hp == 0:
+		state.anchor = {}
+		state.insight = {}
 		state.ended = true
 		history.clear()
 		events.clear()
@@ -264,6 +281,9 @@ func forecast():
 	var original = state
 	var previous = events
 	state = History.snapshot(original)
+	if state.rules.dual:
+		state.hunt.prior = state.hunt.heading
+		state.hunt.heading = Vector2i.ZERO
 	events = []
 	Pursuit.advance(self, -1, state.player.pos)
 	var result = events
@@ -272,6 +292,7 @@ func forecast():
 	return result
 
 func debug_edit(key, delta = 0) -> bool:
+	var previous_round = state.hunt.started
 	if state.ended or state.player.hp<=0:
 		return false
 	if peaceful() and key in ["spawn","begin","meter","boost","prepare","batch"]: return false
@@ -354,9 +375,19 @@ func debug_edit(key, delta = 0) -> bool:
 			r.initial_energy = mini(r.initial_energy,r.max_energy)
 			for f in state.foes:
 				match key:
+					"dual":
+						f.decision = 0
+						f.aim = null
+						f.target = null
+						if f.wild and not f.warning:
+							f.slot = false
+							f.role = 0
+							f.charge = 0
 					"tactics":
 						if not f.wild and (f.last!=null or f.known!=null or f.role or f.warning or f.cool or f.yielded):
+							var exhausted = f.tired
 							Pursuit.Tactics.reset(f)
+							f.tired = exhausted
 							Pursuit.calm(f)
 							if f.warning: f.mode = "warning"
 					"enemy_health":
@@ -372,7 +403,7 @@ func debug_edit(key, delta = 0) -> bool:
 					"search_time":
 						f.search = mini(f.search,r.search_time)
 					"attacks","charging","charge_time","warning_time","enemy_min","enemy_max","enemy_width":
-						if r.tactics and not f.wild and f.warning: continue
+						if (r.dual or r.staged or (r.tactics and not f.wild)) and f.warning: continue
 						Pursuit.unlock(f)
 						if f.mode=="warning":
 							f.mode = "chase" if f.last!=null else "return"
@@ -387,4 +418,6 @@ func debug_edit(key, delta = 0) -> bool:
 	state.previous_log = []
 	state.debugged = true
 	state.log = ["调试已生效，历史已清空。"]
+	Insight.expire(state)
+	Anchor.after_action(state,previous_round)
 	return true

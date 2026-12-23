@@ -17,6 +17,8 @@ func check(ok,msg):
 
 func setup(extra={}):
 	var r = Store.comparison(2).rules
+	r.staged = false
+	r.dual = false
 	r.merge({"spawn_enabled":false,"patrol":false,"movement":false,"infinite_energy":true,"sight":20,"leash":20},true)
 	r.merge(extra,true)
 	var rows = []

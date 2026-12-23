@@ -1,0 +1,16 @@
+GROUPS={
+'狂猎':dict(hunt_enabled='启用狂猎',hunt_max='狂猎阈值',hunt_step='每步增长',hunt_kill='击杀额外增长',hunt_prep='准备步数',hunt_duration='狂猎步数',hunt_rest='恢复步数',hunt_cool='冷却步数',hunt_period='狂猎移动间隔',hunt_warning='猎怪攻击预警',hunt_charge='猎怪需要充能',hunt_vision='隔墙感知',hunt_limit='限制参与范围',hunt_goal='目标完成次数'),
+'怪物':dict(enemy_health='怪物生命',enemy_power='主动攻击伤害',enemy_ram='怪物碰撞伤害',period='追击间隔',charge_time='充能步数',warning_time='预警步数',enemy_min='攻击最小距离',enemy_max='攻击最大距离',enemy_width='怪物攻击宽度',patrol='怪物巡逻',radius='巡逻半径',patrol_period='巡逻间隔',search_time='旧版搜索步数',movement='怪物移动',attacks='主动攻击',charging='攻击需充能',collision='碰撞伤害开关'),
+'仇恨与战术':dict(tactics='新版战术',aggro_limit='追击限制',aggro_max='追击名额',attack_limit='攻击限制',attack_max='攻击名额',broadcast='局部通知',signal_range='通知半径',sight='感知范围',limited='限制追击范围',chase_range='最大追击距离',leash='巡逻区外追击',occlusion='墙挡视野',memory_steps='追向旧位置',sweep_steps='附近搜索步数',attack_rest='出手后冷却',seat_guard='攻击保护步数',protect_steps='仇恨保护步数',stall_steps='无进展释放步数',dry_steps='无射击机会释放',hold_distance='旧版等候距离',wait_bonus='等待几步抵一格',yield_lane='低优先级让位',yield_rest='让位间隔',plan_radius='局部寻路步数',front_count='主攻人数',front_min='主攻最近',front_max='主攻最远',flank_count='牵制人数',flank_min='牵制最近',flank_max='牵制最远',reserve_count='候补人数',reserve_min='候补最近',reserve_max='候补最远'),
+'玩家':dict(health='玩家生命上限',power='普通攻击伤害',ram='玩家碰撞伤害',blind='前方无效格数',length='有效攻击长度',width='玩家攻击宽度',pierce='额外穿透',max_energy='能量上限',initial_energy='初始能量',move_gain='移动回能',attack_cost='攻击耗能',infinite_energy='无限能量',capacity='回溯上限'),
+'刷新与密度':dict(auto_count='按面积缩放 0关 1开',density='自动怪物密度 %',base='基准面积',enemies='起始怪物基数',safe='出生安全距离',spawn_enabled='启用自动刷新',spawn_distance='刷新最短距离',normal='普通上限基数',wild='狂猎上限基数',spawn_cap='普通手动上限',wild_cap='狂猎手动上限',spawn_interval='普通刷新间隔',spawn_min='普通每批最少',spawn_max='普通每批最多',wild_interval='狂猎刷新间隔',wild_min='狂猎每批最少',wild_max='狂猎每批最多'),
+'地图':dict(w='地图宽',h='地图高',roads='主路数量',branches='分支数',walls='初始墙率 %',loops='环路倾向 %',dead='死路倾向 %',narrow='窄道倾向 %',rooms='开阔区数量',side='开阔区边长',cover='掩体数',gates='出口数 0自动',double='双出口率 %',shop='商店间隔',nodes='设施数',retries='最多重试',cluster='资源聚集 %',blue='蓝豆下限',blue_max='蓝豆上限',rare='紫晶下限',rare_max='紫晶上限',heart='红心下限',heart_max='红心上限',risk='风险区下限',risk_max='风险区上限'),
+'成长与奖励':dict(bean_xp='普通豆经验',rare_xp='紫晶经验',kill_xp='击杀经验',heal='生命豆回复',drop='击杀金币',first_xp='首次升级经验',xp_step='经验需求增量',bonus_power='强化攻击',bonus_length='强化长度',bonus_ram='强化碰撞',bonus_health='强化生命',bonus_pierce='强化穿透',hunt_bonus='狂猎奖励',bonus_base='低于一档金币',kills_1='一档击杀要求',gold_1='一档金币',kills_2='二档击杀要求',gold_2='二档金币',kills_3='三档击杀要求',gold_3='三档金币')}
+GROUPS['新版狂猎']=dict(staged='三阶段节奏',dual='双职责',stimulus='连杀刺激',reinforce='动态增援',fatigue='疲劳',burst_need='每档击杀',burst_window='刺激窗口',burst_gain='每档刺激',burst_cap='刺激上限',burst_cd='刺激冷却',cool_pct='冷却积累百分比',slow='迟缓倍数',base_xp='基础经验',base_gold='基础金币')
+for key,name in zip(('gather','pack','rage'),('搜捕','围猎','暴走')):
+    GROUPS[name]={key+'_'+k:name+label for k,label in dict(time='步数',move='移动间隔',seats='攻击席',cycle='决策间隔',ratio='围堵百分比',count='围堵上限',spawn='刷新间隔',weight='撤离权重').items()}
+for group in GROUPS.values():
+    for key in ('hunt_period','hunt_duration','hunt_prep','hunt_kill','wild_interval','bonus_base'):
+        if key in group: group[key]='旧制'+group[key]
+FIELDS={k:v for group in GROUPS.values() for k,v in group.items()}
+

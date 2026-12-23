@@ -6,7 +6,7 @@ var entries = {}
 var scroll = VScrollBar.new()
 var order = []
 var plan = -1
-const ROWS = 10
+const ROWS = 12
 var selected = 4
 var previous = {}
 var pending = ""
@@ -109,7 +109,7 @@ func changed(ui,id):
 
 func open(ui):
 	entries.clear()
-	order = [0,Store.PREVIOUS,Store.CLASSIC,1,2,3]
+	order = [0,Store.V651,Store.V65,Store.V641,Store.PREVIOUS,Store.CLASSIC,1,2,3]
 	var last = bank.highest()
 	var end = Store.FIRST+Store.PAGE*(1+int((last-Store.FIRST+1)/float(Store.PAGE)))
 	order.append_array(range(Store.FIRST,end))
@@ -152,10 +152,10 @@ func panel(ui):
 	var entry = entries[selected]
 	for row in ROWS:
 		var i = order[int(scroll.value)+row]
-		var title = entries[i].get("title","空存档" if i>=4 else ["默认设置","自动暂存","切换前备份","旧战斗预设"][i])
+		var title = entries[i].get("title","空存档" if i>=4 or i<0 else ["默认设置","自动暂存","切换前备份","旧战斗预设"][i])
 		var prefix = "%02d   "%(i-3) if i>=4 else "只读    "
 		if i<4 and entries[i].is_empty(): title += "   ·   无"
-		ui.button("slot"+str(i),186,222+row*43,374,38,prefix+title,"on" if i==selected else "normal")
+		ui.button("slot"+str(i),186,222+row*36,374,33,prefix+title,"on" if i==selected else "normal")
 	if entry.is_empty():
 		ui.label(611,270,"此位置还没有可用参数",19,ui.MUTED)
 		ui.label(611,310,"选一个编号存档，输入名称后保存。",17)

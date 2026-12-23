@@ -107,9 +107,10 @@ static func labels(ui):
 		if layers.get("target") and dest!=null and not f.warning:
 			ui.draw_rect(Rect2(ui.cell(dest)-Vector2(11,11),Vector2(22,22)),Color(ui.GOLD),false,2)
 		var parts = []
-		if layers.get("role") and f.role: parts.append(AI.Tactics.ROLES[f.role])
+		if layers.get("role") and f.role: parts.append(AI.Tactics.title(f,ui.run.state.rules))
 		if layers.get("permits"):
-			if f.wild: parts.append("猎")
+			if f.wild: parts.append("猎攻" if f.slot or f.warning else "猎")
+			elif f.tired: parts.append("疲劳")
 			elif f.slot or f.warning: parts.append("追攻")
 			elif f.last!=null: parts.append("追")
 			elif f.sees: parts.append("见")

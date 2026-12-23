@@ -6,7 +6,23 @@ const PROFILE = "user://combat_050.cfg"
 const REPLACED = ["blind","length","period","patrol_period"]
 const GROUP = ["aggro_limit","attack_limit","aggro_max","attack_max","protect_steps","hold_distance","stall_steps","dry_steps"]
 const TACTICS = ["tactics","broadcast","yield_lane","signal_range","chase_range","memory_steps","sweep_steps","attack_rest","seat_guard","front_count","flank_count","reserve_count","front_min","front_max","flank_min","flank_max","reserve_min","reserve_max","plan_radius","wait_bonus","yield_rest"]
+const NEW = ["dual", "staged", "stimulus", "reinforce", "fatigue", "clear_gather", "clear_pack", "clear_rage", "clear_reward", "predict", "intercept", "junction", "local_count", "local_cycle", "local_ratio", "alert_pct", "notice", "burst_window", "burst_need", "burst_gain", "burst_cap", "burst_cd", "slow", "cool_pct", "base_gold", "base_xp", "xp_1", "xp_2", "xp_3", "gather_time", "gather_move", "gather_seats", "gather_cycle", "gather_count", "gather_ratio", "gather_spawn", "gather_weight", "pack_time", "pack_move", "pack_seats", "pack_cycle", "pack_count", "pack_ratio", "pack_spawn", "pack_weight", "rage_time", "rage_move", "rage_seats", "rage_cycle", "rage_count", "rage_ratio", "rage_spawn", "rage_weight"]
+const ANCHOR = ["anchor_enabled","anchor_gold_pct","anchor_xp_pct"]
+const INSIGHT = ["insight_enabled","insight_turns"]
 const LIMITS = {
+	"insight_turns":[1,99],
+	"anchor_gold_pct":[0,100],"anchor_xp_pct":[0,100],
+	"predict":[1, 10],"intercept":[2, 20],"junction":[1, 5],"local_count":[0, 20],
+	"local_cycle":[1, 20],"local_ratio":[0, 100],"alert_pct":[1, 100],"notice":[1, 15],
+	"burst_window":[1, 50],"burst_need":[2, 100],"burst_gain":[0, 100],"burst_cap":[0, 999],
+	"burst_cd":[0, 100],"slow":[1, 10],"cool_pct":[0, 100],"base_gold":[0, 999],
+	"base_xp":[0, 999],"xp_1":[0, 999],"xp_2":[0, 999],"xp_3":[0, 999],
+	"gather_time":[1, 999],"gather_move":[1, 50],"gather_seats":[0, 1500],"gather_cycle":[1, 50],
+	"gather_count":[0, 50],"gather_ratio":[0, 100],"gather_spawn":[1, 999],"gather_weight":[1, 100],
+	"pack_time":[1, 999],"pack_move":[1, 50],"pack_seats":[0, 1500],"pack_cycle":[1, 50],
+	"pack_count":[0, 50],"pack_ratio":[0, 100],"pack_spawn":[1, 999],"pack_weight":[1, 100],
+	"rage_time":[1, 999],"rage_move":[1, 50],"rage_seats":[0, 1500],"rage_cycle":[1, 50],
+	"rage_count":[0, 50],"rage_ratio":[0, 100],"rage_spawn":[1, 999],"rage_weight":[1, 100],
 	"signal_range":[1,20],"chase_range":[1,100],"memory_steps":[0,50],"sweep_steps":[0,50],
 	"attack_rest":[0,50],"seat_guard":[0,50],"wait_bonus":[1,100],"yield_rest":[0,50],"plan_radius":[1,10],
 	"front_count":[0,1500],"flank_count":[0,1500],"reserve_count":[0,1500],
@@ -31,8 +47,8 @@ const LIMITS = {
 	"spawn_interval":[1,999],"wild_interval":[1,999],
 	"spawn_min":[1,100],"spawn_max":[1,100],"wild_min":[1,100],"wild_max":[1,100]
 }
-const FLAGS = ["tactics","broadcast","yield_lane","aggro_limit","attack_limit","patrol","limited","occlusion","attacks","charging","movement","collision","infinite_energy",
-	"hunt_enabled","hunt_charge","hunt_vision","hunt_limit","hunt_bonus","spawn_enabled"]
+const FLAGS = ["dual", "staged", "stimulus", "reinforce", "fatigue", "clear_gather", "clear_pack", "clear_rage", "clear_reward","tactics","broadcast","yield_lane","aggro_limit","attack_limit","patrol","limited","occlusion","attacks","charging","movement","collision","infinite_energy",
+	"hunt_enabled","hunt_charge","hunt_vision","hunt_limit","hunt_bonus","spawn_enabled","anchor_enabled","insight_enabled"]
 
 static func valid(r):
 	return (r.enemy_min<=r.enemy_max and r.spawn_min<=r.spawn_max and r.wild_min<=r.wild_max

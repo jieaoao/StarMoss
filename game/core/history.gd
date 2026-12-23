@@ -6,7 +6,8 @@ var frames: Array[Dictionary] = []
 static func snapshot(state):
 	var copy = state.duplicate()
 	for k in copy:
-		if k not in ["map","edges","board","foes","records"] and (copy[k] is Dictionary or copy[k] is Array):
+		# Anchor frames are immutable and replaced wholesale, including on expiry.
+		if k not in ["map","edges","board","foes","records","anchor","insight","insight_spent"] and (copy[k] is Dictionary or copy[k] is Array):
 			copy[k] = copy[k].duplicate(true)
 	copy.foes = []
 	for foe in state.foes:
@@ -16,7 +17,9 @@ static func snapshot(state):
 	return copy
 
 func record(state: Dictionary):
-	frames.append(snapshot(state))
+	var frame = snapshot(state)
+	frame.insight = {}
+	frames.append(frame)
 	while frames.size() > state.rules.capacity:
 		frames.pop_front()
 

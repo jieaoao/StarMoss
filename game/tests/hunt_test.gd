@@ -17,6 +17,8 @@ func check(ok,label):
 
 func setup(rows,changes={},edges=[]):
 	var r = run.Settings.defaults()
+	r.staged = false
+	r.dual = false
 	r.spawn_enabled = false
 	r.merge(changes,true)
 	run.start(rows,r,edges)

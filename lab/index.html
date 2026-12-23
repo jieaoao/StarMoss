@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>星苔遗迹 · 测试实验室</title><link rel="stylesheet" href="/style.css">
+<header><div class="brand"><svg viewBox="0 0 36 36" width="34" fill="#89ecc3"><path d="M15 2h6v9h5v4h8v6h-8v4h-5v9h-6v-9h-5v-4H2v-6h8v-4h5z"/><path fill="#123330" d="M14 14h8v8h-8z"/></svg>星苔遗迹 <span>LAB</span></div><span>普通版　/　程序化首区</span><span class="online">●　本地运行</span></header>
+<div class="shell"><aside>
+<h2>实验设置</h2>
+<form id="form">
+<label>实验名称<input id="name" placeholder="自动按时间记录" maxlength="50"></label>
+<div class="row"><h3>游戏存档 · A 组</h3><button type="button" id="refreshPreset">刷新存档</button></div>
+<select id="preset" aria-label="A 组游戏存档"></select>
+<div id="aBrief" class="brief"></div>
+<button type="button" class="openEditor" id="editA">查看 / 修改 A 组</button>
+<div id="savedNotice" role="status"></div>
+<label>测试地图<select id="fixed"><option value="">按种子生成</option></select></label>
+<div class="pair"><label>地图种子<input id="seeds" required value="923" placeholder="917-924,930"></label><label>单局步数<input id="turns" type="number" min="1" max="1000" required value="145"></label></div>
+<small>可输入区间，如 917-924，每批最多 1000 局</small>
+<h3>自动打法</h3><div id="styles"></div>
+<hr><h3>对照组 B</h3>
+<select id="presetB" aria-label="B 组游戏存档"></select>
+<div id="bBrief" class="brief"></div>
+<button id="editB" type="button" class="openEditor">＋ 调整 B 组参数</button>
+<small>可直接选择另一份 F2 存档。不选也不修改时只跑 A 组。</small>
+<details id="diff" hidden open><summary id="diffCount"></summary><div id="diffList"></div></details>
+<button class="primary" id="go">▶　开始实验</button>
+<button type="button" id="optButton">自动寻优 · 使用 A 组</button>
+<button type="button" id="stop" hidden>跑完当前批次后停止</button>
+<div id="progress" role="status"></div></form>
+<hr><h3>本机历史</h3><select id="hist" aria-label="查看实验"></select><p class="muted">数据保存在本机。结束使用后可关闭启动窗口。</p><button id="close">关闭实验室</button>
+</aside>
+<main>
+<div id="error" role="alert" hidden></div>
+<div class="row"><div><div class="kicker" id="meta">STARMOSS　/　PLAYTEST</div><h1 id="title">创建第一组实验</h1></div>
+<a id="report" target="_blank" hidden>精简报告 ↗</a></div>
+<section class="panel" id="optResults" hidden></section>
+<div id="empty" class="panel">选择预设、种子与打法，运行后即可查看难度曲线、地图与逐步回放。</div>
+<section id="result" hidden>
+<div class="row filters"><div id="variants"></div><select id="style" aria-label="筛选打法"></select><select id="other" aria-label="对比历史"></select></div>
+<div id="params"></div>
+<div id="stats"></div>
+<div class="panel">
+<div class="row"><h2>行动压力曲线</h2><select id="metric" aria-label="切换指标"><option value="1">每 10 步承伤</option><option value="2">近敌占比 %</option><option value="3">围堵占比 %</option><option value="4">平均剩余生命</option></select></div>
+<div id="legend"></div><canvas id="chart" height="206"></canvas><div id="tip" class="muted">每 10 步一段，结束后不再计入。指向曲线查看样本量。</div>
+<div id="comparison"></div></div>
+<div class="panel">
+<div class="row"><h2>对局明细</h2><select id="filter" aria-label="筛选对局"><option value="">全部对局</option><option>死亡</option><option>步数到顶</option><option>集中受伤</option><option>无空邻格</option><option>连续等待</option></select></div>
+<div class="scroll"><table><thead><tr><th>种子</th><th>打法</th><th>结果</th><th>步数</th><th>首猎</th><th>承伤</th><th>击杀</th><th>最重 10 步</th><th>观察项</th></tr></thead><tbody id="runs"></tbody></table></div>
+<small>选择一行查看回放。集中受伤指最多 10 步内承伤 ≥ 40，连续等待指至少 5 步。</small>
+</div>
+<div id="replay" class="panel" hidden>
+<div class="row"><h2 id="rtitle">逐步回放</h2><select id="layer" aria-label="地图图层"><option value="zoom">附近战局</option><option value="map">全图路线</option><option value="heat">停留热力</option><option value="death">同图死亡点</option></select></div>
+<div class="view"><div><canvas id="board"></canvas><div id="keys"></div></div>
+<div><div class="row"><strong id="step"></strong><b id="phase"></b></div>
+<button type="button" id="archive">导出本步结束后的场景到 F2</button><span id="archived"></span>
+<input id="seek" type="range" min="1" value="1" aria-label="回放行动">
+<div class="row controls"><button id="prev">上一步</button><button id="play">播放</button><button id="next">下一步</button><button id="peak">最重段</button></div>
+<p id="action"></p><div id="details"></div>
+<div id="mapstats" class="muted"></div></div></div>
+<details><summary>战术统计与本局生效配置</summary><pre id="config"></pre></details>
+</div>
+<details class="panel"><summary>指标口径与限制</summary><p>近敌为横纵距离之和不超过 3 格的活跃怪，可能隔墙。围堵要求至少 2 只近敌，且避开占位与下一击预警后，至多剩 1 个相邻移动格。尚未预测碰撞和反击。地图显示行动前状态，生命变化含本步结算。</p><p>抵达率按本组全部对局计算，步数到顶不算死亡。首猎中位数只统计实际触发的局。常态不含预备、恢复与冷却。模拟保留原生升级，仅测首区，不能当作真人胜率。</p></details>
+</section></main></div>
+<dialog id="editor" aria-labelledby="editorTitle">
+<form id="editForm">
+<div class="dialoghead">
+<div class="row"><h2 id="editorTitle"></h2><button type="button" id="dismiss">取消</button></div>
+<div id="profileMeta"></div>
+<div class="row"><input type="search" placeholder="搜索参数，如 预警、攻击、密度" id="findField" aria-label="搜索参数"><button type="button" id="resetDraft">还原本组</button></div>
+<nav id="fieldTabs" aria-label="参数分类"></nav>
+</div>
+<div id="fieldList"></div>
+<div class="dialogfoot">
+<div id="editError" role="alert"></div>
+<div id="changePreview" role="status"></div>
+<div id="savePanel" hidden>
+<label>新存档名称<input id="newTitle" maxlength="16" placeholder="最多 16 个字"></label>
+<label><input type="checkbox" id="useSeed">用单个测试种子锁定新档</label>
+<small id="saveInfo"></small>
+</div>
+<div class="row"><button type="button" id="saveAs">另存到游戏…</button><button type="submit" id="applyDraft" class="primary">应用到本次测试</button></div>
+</div></form>
+</dialog>
+<script src="/editor.js"></script>
+<dialog id="tune" aria-labelledby="tuneTitle">
+<form id="tuneForm">
+<div class="dialoghead">
+<div class="row"><h2 id="tuneTitle">首区自动寻优</h2><button id="cancelTune" type="button">取消</button></div>
+<div class="muted" id="tuneSource"></div>
+</div>
+<div id="tuneScroll">
+<h3>01　设置搜索范围</h3>
+<div id="axes"></div>
+<button type="button" id="addAxis">＋ 添加参数</button>
+<h3>02　选择地图与预算</h3>
+<div class="qgrid">
+<label>搜索种子<input id="trainSeeds" required value="917-921"></label>
+<label>独立验证种子<input id="testSeeds" required value="941-945"></label>
+<label>最多候选数<input id="budget" required type="number" min="1" max="100" value="6"></label>
+</div>
+<small>从下限按步长取值，最多 8 个参数。预算不含基准。筛选结束后只验证排名最高的非基准方案。</small>
+<h3>03　设定难度目标</h3>
+<div id="targets"></div>
+<small>权重 0 表示忽略。各打法分别计算偏差，再等权平均。数值在区间内不扣分，缺少目标阶段和达到步数上限都会增加偏差。</small>
+</div>
+<div class="dialogfoot">
+<div id="tuneError" role="alert"></div>
+<div class="row"><div id="estimate"></div><button class="primary" id="runTune">开始寻优</button></div>
+</div></form>
+</dialog>
+<script src="/optimize.js"></script>
+<script src="/app.js"></script></html>

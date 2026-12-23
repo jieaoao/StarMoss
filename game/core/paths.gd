@@ -84,6 +84,46 @@ func search(origin:int,goal:int,limit:int) -> int:
 		end = last
 	return -1
 
+# A small occupied ring can isolate the target. Only reject a route after
+# exhausting its connected component. An inconclusive check falls back to BFS.
+func isolated(origin:int,goal:int) -> bool:
+	stamp += 1
+	marks[goal] = stamp
+	queue[0] = goal
+	var cursor:int = 0
+	var last:int = 1
+	while cursor<last:
+		var p:int = queue[cursor]
+		cursor += 1
+		for i in range(p*4,p*4+4):
+			var q:int = links[i]
+			if q<0: break
+			if q==origin: return false
+			if occupied[q] or marks[q]==stamp: continue
+			marks[q] = stamp
+			queue[last] = q
+			last += 1
+			if last>32: return false
+	return true
+
+# Following the first free descending edge at each step preserves the BFS
+# tie-break. If that route hits traffic, leave all alternatives to search().
+func direct(origin:int,goal:int) -> int:
+	var p:int = origin
+	var step:int = -1
+	while p!=goal:
+		var next_tile:int = -1
+		for i in range(p*4,p*4+4):
+			var q:int = links[i]
+			if q<0: break
+			if lower[q]==lower[p]-1 and (q==goal or not occupied[q]):
+				next_tile = q
+				break
+		if next_tile<0: return -1
+		if step<0: step = next_tile
+		p = next_tile
+	return step
+
 func next(a:Vector2i,b:Vector2i):
 	var origin:int = a.y*width+a.x
 	var goal:int = b.y*width+b.x
@@ -91,8 +131,14 @@ func next(a:Vector2i,b:Vector2i):
 	var step:int = -1
 	if goal==player:
 		if lower.is_empty(): measure()
-		step = search(origin,goal,lower[origin])
+		step = direct(origin,goal)
+		if step<0: step = search(origin,goal,lower[origin])
 		if step<0: step = search(origin,goal,lower[origin]+6)
+		if step<0 and isolated(origin,goal): return []
+		if step<0 and lower[origin]>24:
+			step = search(origin,goal,lower[origin]+20)
+			if step<0: step = search(origin,goal,lower[origin]+40)
+	elif isolated(origin,goal): return []
 	if step<0: step = search(origin,goal,-1)
 	if step<0: return []
 	return [Vector2i(step%width,step/width)]

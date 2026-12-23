@@ -70,7 +70,7 @@ func _init():
 	test_combat()
 	test_energy()
 	test_debug()
-	setup("P..",{"capacity":5})
+	setup("P..",{"capacity":5,"clear_gather":false})
 	for i in 100:
 		run.act(R if i%2==0 else L)
 	check(run.history.frames.size() == 5,"bounded")
@@ -97,7 +97,10 @@ func _init():
 		original = run.state.duplicate(true)
 		if run.act(dir):
 			after = run.state.duplicate(true)
-			check(run.rewind() and run.state == original and run.act(dir) and run.state == after,"stress replay %d" % i)
+			if after.hunt.phase=="active" and (original.hunt.phase!="active" or after.hunt.stage!=original.hunt.stage) or original.hunt.phase=="active" and after.hunt.phase=="rest":
+				check(not run.rewind() and after.rules.capacity==5,"phase barrier %d"%i)
+			else:
+				check(run.rewind() and run.state == original and run.act(dir) and run.state == after,"stress replay %d" % i)
 			var occupied = [run.state.player.pos]
 			for foe in run.state.foes:
 				check(run.walkable(foe.pos) and foe.pos not in occupied and foe.hp > 0,"enemy cell")

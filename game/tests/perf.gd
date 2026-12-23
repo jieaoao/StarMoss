@@ -25,8 +25,12 @@ func _init():
 		start = Time.get_ticks_usec()
 		for i in 5: run.wait_turn()
 		print("wild ms ",(Time.get_ticks_usec()-start)/5000.0)
+		for phase in ["pack","rage"]:
+			var steps = s.rules[phase+"_time"]
+			start = Time.get_ticks_usec()
+			for i in steps: run.wait_turn()
+			print(phase," avg ms ",(Time.get_ticks_usec()-start)/1000.0/steps)
 		if index==2:
-			for i in 15: run.wait_turn()
 			base = OS.get_static_memory_usage()
 			for i in 200: run.wait_turn()
 			print("after 200 turns memory delta KB ",(OS.get_static_memory_usage()-base)/1024.0," foes ",s.foes.size())

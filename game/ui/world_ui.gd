@@ -104,7 +104,18 @@ static func dialog(ui,s):
 	if boss: note = "模拟击败首领后，顶部出口将开放。"
 	if title=="首领" and s.defeated: note = "已模拟击败首领，顶部出口已开放。"
 	ui.center(640,364,note,18,ui.WHITE)
-	ui.center(640,401,"未结束的狂猎不会发放生存奖励。" if gate and s.hunt.phase=="active" else "本次交互不消耗行动",16,ui.MUTED)
+	var hint = "本次交互不消耗行动"
+	if gate and s.hunt.phase=="active":
+		hint = "未结束的狂猎不会发放生存奖励。"
+		if s.rules.staged:
+			hint = "提前撤离只结已完成阶段，锚点失效，不含击杀档。"
+			var q = ui.run.Hunt.quote(s,true)
+			ui.center(640,434,ui.AnchorUI.amount(q,"xp")+"     "+ui.AnchorUI.amount(q,"gold"),15,ui.GOLD)
+	elif gate and s.hunt.phase=="rest" and not s.hunt.receipt.is_empty():
+		hint = "狂猎已结算，离区不再发奖。"
+		var q = s.hunt.receipt
+		ui.center(640,434,ui.AnchorUI.amount(q,"xp")+"     "+ui.AnchorUI.amount(q,"gold"),15,ui.GOLD)
+	ui.center(640,401,hint,16,ui.MUTED)
 	ui.button("cancel",398,456,217,51,"Esc   返回地图")
 	ui.button("again",633,456,250,51,"回车   "+("确认进入" if gate else ("模拟击败首领" if boss else "关闭")),"green")
 

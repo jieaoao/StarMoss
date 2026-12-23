@@ -1,10 +1,11 @@
 extends RefCounted
 
+var hunt_panel = preload("res://ui/hunt_panel.gd").new()
 const GROUP = {"aggro_max":"同时追击上限","attack_max":"攻击名额上限","protect_steps":"仇恨保护步数","hold_distance":"旧版等候距离","stall_steps":"追击无进展步数","dry_steps":"失去攻击机会步数"}
-const HUNT = {"meter":"当前狂猎值","hunt_max":"狂猎值上限","hunt_step":"每步增长","hunt_kill":"击杀额外增长","hunt_prep":"准备步数","hunt_duration":"狂猎步数","hunt_goal":"目标完成次数","hunt_rest":"恢复步数","hunt_cool":"冷却步数","hunt_period":"狂猎移动间隔","hunt_warning":"猎怪攻击预警"}
+const HUNT = {"meter":"当前狂猎值","hunt_max":"狂猎值上限","hunt_step":"每步增长","hunt_kill":"旧制每杀增长","hunt_prep":"旧制准备步数","hunt_duration":"旧制狂猎步数","hunt_goal":"目标完成次数","hunt_rest":"恢复步数","hunt_cool":"冷却步数","hunt_period":"旧制移动间隔","hunt_warning":"猎怪攻击预警"}
 const SPAWN = {"spawn_cap":"普通存活上限","spawn_interval":"普通刷新间隔","spawn_min":"普通每批最少","spawn_max":"普通每批最多","spawn_distance":"最短路径距离"}
-const WILD = {"wild_cap":"狂猎存活上限","wild_interval":"狂猎刷新间隔","wild_min":"狂猎每批最少","wild_max":"狂猎每批最多"}
-const BONUS = {"bonus_base":"低于一档金币","kills_1":"一档击杀要求","gold_1":"一档金币","kills_2":"二档击杀要求","gold_2":"二档金币","kills_3":"三档击杀要求","gold_3":"三档金币"}
+const WILD = {"wild_cap":"狂猎存活上限","wild_interval":"旧制刷新间隔","wild_min":"狂猎每批最少","wild_max":"狂猎每批最多"}
+const BONUS = {"bonus_base":"旧制保底金币","kills_1":"一档击杀要求","gold_1":"一档金币","kills_2":"二档击杀要求","gold_2":"二档金币","kills_3":"三档击杀要求","gold_3":"三档金币"}
 const MODES = ["基础战斗","持续刷新","狂猎测试","完整模式"]
 const QUICK = {"zero":"狂猎值清零","boost":"狂猎值设为 90","prepare":"立即预警","begin":"开始狂猎","stop":"结束狂猎","skip_rest":"跳过恢复","skip_cool":"跳过冷却","batch":"刷新一批","remove_dynamic":"清除动态怪"}
 const ENERGY = {"energy":"当前能量","max_energy":"能量上限","initial_energy":"初始能量","move_gain":"移动回能","attack_cost":"攻击耗能"}
@@ -34,14 +35,14 @@ func details(ui,s,f):
 		"移动剩余 %d    搜索剩余 %d" % [f.wait,f.search if f.mode=="search" else 0],
 		"巡逻中心 %s    半径 %d" % [f.home,r.radius],
 		"记忆  "+(str(f.known) if f.known!=null else "无")+"    "+("可见" if f.sees else "不可见") if r.tactics and not f.wild else "仇恨  "+("玩家  最后在 "+str(f.last) if f.last!=null else "无"),
-		("职责 %s    冷却 %d    等待 %d"%[ui.run.Pursuit.Tactics.ROLES[f.role],f.cool,f.queue_age]) if r.tactics and not f.wild else "巡逻目标  "+(str(f.goal) if f.goal!=null else "—")]
+		("职责 %s    冷却 %d    等待 %d"%[ui.run.Pursuit.Tactics.title(f,r),f.cool,f.queue_age]) if (r.dual if f.wild else r.tactics) and ui.lab.layers.get("role") else "巡逻目标  "+(str(f.goal) if f.goal!=null else "—")]
 	for i in info.size():
 		ui.label(964,155+i*26,info[i],16,ui.TEAL if i==0 else ui.WHITE)
 	ui.panel(946,506,294,213)
 	ui.label(965,540,"攻击 %d     碰撞 %d" % [r.enemy_power,r.enemy_ram],18,ui.GOLD,true)
 	ui.label(965,572,"射程 %d – %d    宽 %d    预警 %d" % [r.enemy_min,r.enemy_max,r.enemy_width,r.hunt_warning if f.wild else r.warning_time],16)
 	ui.label(965,603,"全图感知  " + ("可隔墙" if r.hunt_vision else "受墙阻挡") if f.wild else "感知 %d     脱战 +%d     搜索 %d" % [r.sight,r.leash,r.search_time],16)
-	ui.label(965,634,"巡逻 %d 步    追击 %d 步" % [r.patrol_period,r.hunt_period if f.wild else r.period],16)
+	ui.label(965,634,"巡逻 %d 步    追击 %d 步" % [r.patrol_period,ui.run.Hunt.Orders.period(s,f)],16)
 	ui.label(965,668,"第 %d 步    生命 %d    金币 %d" % [s.turn,s.player.hp,s.gold],16,ui.TEAL)
 	ui.label(965,698,"能量 %d / %d    点空地取消" % [s.player.energy,r.max_energy],16,ui.TEAL)
 
@@ -57,19 +58,24 @@ func number(s,key):
 func panel_ui(ui,s):
 	ui.panel(148,48,984,695,ui.INK,ui.RIM)
 	ui.label(186,101,"调试中心",26,ui.GOLD,true)
-	ui.label(343,99,"R 保留参数重开    ·    修改战斗参数会清空回溯",16,ui.MUTED)
+	ui.label(343,99,"测试副本 · R 重置接管点，切回测试场景可退出" if ui.scenes.active else "R 保留参数重开    ·    修改战斗参数会清空回溯",16,ui.MUTED)
 	ui.label(777,99,ui.profiles.status,15,ui.RED if ui.profiles.failed else ui.TEAL)
 	ui.button("debug",986,69,108,43,"F2  关闭")
-	var tabs = ["玩家","怪物","行为","显示","能量","狂猎","刷新","奖励","快测","地图","存档","交战","战术"]
+	var tabs = ["玩家","怪物","行为","显示","能量","狂猎","刷新","奖励","快测","地图","存档","交战","战术","测试场景"]
 	for i in tabs.size():
-		ui.button("tab"+str(i),186+i*70,130,65,46,tabs[i],"on" if tab==i else "normal")
+		ui.button("tab"+str(i),177+i*64,130,91 if i==13 else 60,46,tabs[i],"on" if tab==i else "normal",ui.scenes.active and (i in [8,9,10,11] or (ui.scenes.anchor.mode!=2 and i not in [3,13])))
+	if tab==13:
+		ui.scenes.panel(ui,s)
+		return
 	if tab==10:
 		ui.profiles.panel(ui)
 		return
 	if tab==9:
 		ui.atlas.panel(ui,s)
 		return
-	if tab==12:
+	if tab==5 and hunt_panel.page>=0:
+		hunt_panel.draw(ui,s)
+	elif tab==12:
 		brain.panel(ui,s)
 	elif tab==11:
 		group_panel(ui,s)
@@ -101,7 +107,7 @@ func panel_ui(ui,s):
 			toggle(ui,s,"hunt_charge","攻击需充能",654,451,190)
 			toggle(ui,s,"hunt_vision","隔墙感知",856,451,190)
 			toggle(ui,s,"hunt_limit","限制参与范围",654,502,392)
-			ui.label(190,577,"调整当前阶段时长会重新计时。手改狂猎值将切回积累或预警。Shift ± 调整 10 点。",16,ui.MUTED)
+			ui.button("huntpage0",190,558,856,37,"v0.6.5.1    分阶段参数 · 锚点 · 双职责 · 刺激 · 清历史开关 · 现场统计","green")
 		elif tab==6:
 			toggle(ui,s,"spawn_enabled","无限刷新",654,400,392)
 			ui.label(190,493,spawn_info(ui,s),18,ui.TEAL,true)
@@ -110,9 +116,9 @@ func panel_ui(ui,s):
 		elif tab==7:
 			toggle(ui,s,"hunt_bonus","狂猎生存奖励",654,196,392)
 			ui.label(654,289,"只计算本轮带紫色标记的怪物。",17,ui.MUTED)
-			ui.label(654,330,"存活到结束，按达到的最高档直接入账。",17,ui.MUTED)
+			ui.label(654,330,"新制基础奖和经验在「狂猎」参数页。",17,ui.MUTED)
 			ui.label(654,371,"档位要求必须逐档递增。",17,ui.MUTED)
-			ui.label(654,437,"本轮击杀 %d    预计 +%d 金币" % [s.hunt.kills,ui.run.Hunt.reward(s.rules,s.hunt.kills)],18,ui.GOLD)
+			ui.label(654,437,"击杀 %d    预计 +%d 金 +%d 经验" % ([s.hunt.kills]+ui.run.Hunt.prize(s)),18,ui.GOLD)
 		elif tab==4:
 			ui.button("fill",654,196,188,46,"补满能量")
 			ui.button("empty",856,196,188,46,"清空能量")
@@ -136,17 +142,24 @@ func panel_ui(ui,s):
 			ui.label(186,544,"蓝色巡逻，黄色感知，绿色视野，灰线脱战，橙色射程，红格预警。选中单怪仍保留所有红格。",16,ui.MUTED)
 		else:
 			ui.label(186,500,"关闭充能后可直接锁定。关闭仇恨范围限制后忽略感知和脱战距离，墙挡视野仍可单独切换。",16,ui.MUTED)
+	if ui.scenes.active:
+		ui.button("sc_back",186,610,908,47,"返回测试场景")
+		return
 	ui.rect(186,594,908,1,ui.RIM)
 	for i in 4:
 		ui.button(["spawn","clear","open_slots","restart_current"][i],186+i*230,610,218,47,["生成测试怪","清除测试怪","预设存档","R   按当前参数重开"][i],"on" if i==2 else "normal")
 	ui.label(186,687,"重开保留基础参数、地图设置和调试开关。局内强化、金币、经验、伤势与回溯清空。",16,ui.MUTED)
 
 func edit(run,id,fast):
+	if id.begins_with("huntpage"):
+		hunt_panel.page = -1 if id.ends_with("9") else int(id.right(1))
+		return ""
 	if id.begins_with("brain"):
 		brain.page = int(id.right(1))
 		return ""
 	if id.begins_with("tab"):
 		tab = int(id.trim_prefix("tab"))
+		hunt_panel.page = -1
 		return ""
 	if id.begins_with("view_"):
 		var key = id.trim_prefix("view_")
@@ -230,6 +243,7 @@ func quick_panel(ui,s):
 		ui.button("preset"+str(i),186+i*230,232,218,46,MODES[i]+" · 重开","on" if mode==i else "normal")
 	var h = s.hunt
 	var phase = ui.run.Hunt.LABELS[h.phase] if s.rules.hunt_enabled else "狂猎关闭"
+	if h.phase=="active" and s.rules.staged: phase = ui.run.Hunt.Orders.NAMES[h.stage]
 	var timer = "    剩余 %d 步" % h.left if h.phase!="normal" else ""
 	ui.label(186,324,"%s    狂猎值 %d / %d" % [phase,h.value,s.rules.hunt_max]+timer,17,ui.TEAL,true)
 	ui.label(680,324,spawn_info(ui,s),17,ui.TEAL)

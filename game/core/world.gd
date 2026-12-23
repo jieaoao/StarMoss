@@ -117,6 +117,7 @@ static func summary(s):
 	var local = tally(s)
 	for k in s.baseline:
 		local[k] -= s.baseline[k]
+	local.hunt_phases = s.hunt.metrics.duplicate(true)
 	local.peaks = s.peaks.duplicate(true)
 	local.merge({"name":title(s.board),"hp":s.player.hp,"energy":s.player.energy,"level":s.growth.level,
 		"short":s.board.shortest.size()-1,"seed":s.board.seed,"debug":s.debugged})
@@ -147,6 +148,16 @@ static func load_zone(run,c,spec,keep,advance=false,rules=null,caps=null):
 		run.events = events
 		return false
 	if advance:
+		# Generation succeeded. The old and new zone share growth and cumulative stats.
+		if prev.rules.staged and prev.hunt.phase=="active":
+			run.Hunt.pay(prev,true)
+			prev.stats.earned += prev.hunt.bonus
+			s.gold = prev.gold
+			s.log = ["提前撤离 · +%d 金 +%d 经验"%[prev.hunt.bonus,prev.hunt.bonus_xp]]
+			var q = prev.hunt.receipt
+			if not q.is_empty():
+				s.log = ["提前撤离 · 狂猎结算","经验  原 %d  扣 %d  实得 %d"%[q.xp+q.xp_cut,q.xp_cut,q.xp],
+					"金币  原 %d  扣 %d  实得 %d"%[q.gold+q.gold_cut,q.gold_cut,q.gold]]
 		s.records = prev.records.duplicate()
 		s.records.append(summary(prev))
 		s.cleared += int(prev.board.kind=="field")
@@ -162,6 +173,8 @@ static func travel(run):
 	if s.board.kind=="boss" and not s.defeated: return false
 	var dest = s.board.exits[s.player.pos]
 	if dest.kind=="end":
+		s.anchor = {}
+		s.insight = {}
 		s.records = s.records.duplicate()
 		s.records.append(summary(s))
 		s.stages_done += 1

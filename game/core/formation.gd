@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Orders = preload("res://core/orders.gd")
 const Nav = preload("res://core/navigation.gd")
 const Group = preload("res://core/engagement.gd")
 const BANDS = ["","front","flank","reserve"]
@@ -20,9 +21,9 @@ static func priority(f):
 	return f.role if f.role>0 else 5
 
 static func can_yield(run,f,other,spent,contacted):
-	return (run.state.rules.yield_lane and not other.wild and not other.warning and other.wait<=1
+	return (run.state.rules.yield_lane and other.wild==f.wild and not other.warning and other.wait<=1
 		and not spent.has(other.id) and not other.retreat and not other.yielded and other.id!=contacted
-		and priority(other)>priority(f) and (other.mode!="patrol" or run.state.rules.patrol))
+		and (priority(other)>priority(f) or (f.wild and f.role==other.role and f.id<other.id)) and (other.mode!="patrol" or run.state.rules.patrol))
 
 static func sidestep(run,f,blocker,reserved):
 	var d = blocker.pos-f.pos
@@ -37,14 +38,24 @@ static func sidestep(run,f,blocker,reserved):
 # its first step, so later moves can replan around a newly occupied tile.
 static func plan(run,f,reserved,spent,contacted):
 	var r = run.state.rules
+	if r.dual and f.sees:
+		if f.role==2 or f.wild or (f.aim!=null and f.aim!=f.last):
+			f.target = f.aim if f.aim!=null else f.last
+			var route = Nav.path(run,f,f.target)
+			if not route.is_empty() and not run.foe_at(route[0]):
+				if f.role!=2: return route
+				var range_limit = r.intercept if f.wild else mini(r.plan_radius,r.intercept)
+				if Nav.distance(f.pos,f.target)<=range_limit and route[0]!=run.state.player.pos: return route
+			f.decision = 0
+			if f.wild and Nav.distance(f.pos,f.last)>r.intercept: return []
 	var target = f.last
 	if f.mode=="search" and f.sweep!=null: target = f.sweep
 	if target==null: return []
 	var visible = f.sees
-	var band = BANDS[f.role]
+	var band = "front" if r.dual else BANDS[f.role]
 	var low = r[band+"_min"]
 	var high = r[band+"_max"]
-	var shooter = f.role==1 and r.attacks and visible
+	var shooter = f.role==1 and r.attacks and visible and (not r.dual or f.slot)
 	if shooter:
 		low = clampi(low,r.enemy_min,r.enemy_max)
 		high = clampi(high,low,r.enemy_max)
@@ -66,7 +77,7 @@ static func plan(run,f,reserved,spent,contacted):
 			score = gap*12+steps*2
 			if shooter:
 				if not Group.in_position(run,q,target): score += 120+dist*3
-			elif f.role==2:
+			elif not r.dual and f.role==2:
 				if q.x==target.x or q.y==target.y: score += 5
 				for other in reserved:
 					if (other-target).sign()==(q-target).sign(): score += 7
@@ -117,7 +128,7 @@ static func advance(run,f,bumped,ram_ready,ctx):
 		if f.target==null: plan(run,f,ctx.reserved,ctx.spent,ctx.contacted)
 		if f.target!=null: ctx.reserved[f.target] = true
 		return
-	f.wait = r.period
+	f.wait = Orders.period(run.state,f)
 	if bumped: return
 	# Adjacent rams have priority on a stationary hero. Never enter a fresh landing.
 	if f.sees and run.can_cross(f.pos,run.state.player.pos) and not ram_ready:
@@ -141,7 +152,7 @@ static func advance(run,f,bumped,ram_ready,ctx):
 		var free = sidestep(run,f,blocker,ctx.reserved)
 		if free==null: return
 		move(run,blocker,free)
-		blocker.wait = r.patrol_period if blocker.mode in ["patrol","watch"] else r.period
+		blocker.wait = r.patrol_period if blocker.mode in ["patrol","watch"] else Orders.period(run.state,blocker)
 		blocker.yielded = r.yield_rest
 		blocker.target = free
 		if blocker.mode=="watch" and not blocker.area.has(free): blocker.mode = "return"

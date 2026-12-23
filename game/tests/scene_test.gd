@@ -362,6 +362,7 @@ func keyboard_route(route):
 func hunt_ui():
 	var run = game.run
 	press(KEY_F2)
+	await read_slot(-3) # Archived preparation and survival routes.
 	await tap("tab8")
 	for i in 4:
 		await tap("preset"+str(i))
@@ -424,7 +425,7 @@ func hunt_ui():
 	await read_slot(0)
 	await read_slot(5)
 	check(run.state.rules==custom and custom.wild_interval==4 and custom.hunt_goal==4 and custom.gold_3==4 and not custom.spawn_enabled,"hunt config")
-	await read_slot(0)
+	await read_slot(-3)
 	await tap("tab8")
 	await tap("begin")
 	await tap("stop")

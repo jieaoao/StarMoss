@@ -7,7 +7,7 @@ const NUMBERS = [
 	{"front_count":"主攻人数","front_min":"主攻最近","front_max":"主攻最远","flank_count":"牵制人数","flank_min":"牵制最近","flank_max":"牵制最远","reserve_count":"候补人数","reserve_min":"候补最近","reserve_max":"候补最远","yield_rest":"让位间隔","plan_radius":"局部寻路步数"}]
 const SWITCHES = [{"broadcast":"局部通知","occlusion":"墙挡视野","limited":"追击范围限制"},{"aggro_limit":"追击限制","attack_limit":"攻击限制"},{"yield_lane":"低优先级让位"}]
 const VIEWS = {"sight":"感知范围","visible":"可见范围","attack":"攻击范围","mode":"行为状态","role":"战斗职责","permits":"追击与攻击资格","target":"移动目标","route":"计划路径","known":"最后发现位置","memory":"记忆剩余步数","warning":"预警地格","charge":"充能条"}
-const NOTES = ["仅首次发现或受击时通知邻近怪物。丢失视野后先追向旧位置，再在附近搜索。","预警中的攻击保留。攻击资格释放时清空充能，冷却按怪物独立计算。","距离按上下左右计算。主攻优先站在射程内。让位消耗移动机会，不连推。","金框为移动目标，青色十字为最后发现位置。单击怪物单独观察，滚轮放大查看文字。"]
+const NOTES = ["仅首次发现或受击时通知邻近怪物。丢失视野后先追向旧位置，再在附近搜索。","预警中的攻击保留。攻击资格释放时清空充能，冷却按怪物独立计算。","三种人数与牵制、候补距离仅旧站位使用。双职责参数在「狂猎」。","金框为移动目标，青色十字为最后发现位置。单击怪物单独观察，滚轮放大查看文字。"]
 var page = 0
 
 func panel(ui,s):
@@ -34,9 +34,10 @@ func panel(ui,s):
 			lab.toggle(ui,s,k,SWITCHES[page][k],186+i*306,476,292)
 			i += 1
 	ui.label(186,543,NOTES[page],15,ui.MUTED)
-	lab.toggle(ui,s,"tactics","新版战术",186,552,204)
+	lab.toggle(ui,s,"tactics","战术系统",186,552,204)
 	var c = ui.run.Pursuit.Group.counts(ui.run)
 	ui.label(414,578,"感知 %d   追击 %d   攻击 %d   等候 %d   狂猎 %d"%[c.sensed,c.pursuing,c.occupied,c.waiting,c.wild],16,ui.TEAL)
+	if ui.scenes.active: return
 	if ui.profiles.plan==4:
 		ui.button("plan_cancel",850,552,86,38,"取消")
 		ui.button("plan_apply",944,552,148,38,"确认载入重开","green")

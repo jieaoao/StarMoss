@@ -25,6 +25,8 @@ func replay(route):
 	var run = Run.new()
 	var s = run.state
 	run.debug_edit("tactics")
+	run.debug_edit("staged")
+	run.debug_edit("dual")
 	s.rules.aggro_max = 3
 	if not fixed:
 		# Preserve the exact pre-0.6.3 input recordings on their original rules.

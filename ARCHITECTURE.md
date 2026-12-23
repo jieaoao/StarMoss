@@ -1,5 +1,23 @@
 # 项目结构与约束
 
+## v0.6.5.1 普通版
+
+- `core/anchor.gd` 在行动日志完成或快测触发后设锚。只读 `state.anchor` 整份替换，普通历史共享引用。锚点不含自身、历史、地形或区域归档。返回时复制动态局面，取用同区静态数据与当前调参，再写入返回类型和扣率并清历史。确认强化调用 `Anchor.commit(run)`。
+- `hunt.gd` 的 gross、quote、pay 分别计算原额、预览折减与实际到账。阶段统计 return_used 标记实际发生返回的阶段，结算段 retry 为 manual、death 或空串。gold、xp 为实得，gold_cut、xp_cut 为扣减。换图成功后再结算并随战绩归档。
+- `ui/anchor_ui.gd` 绘制 HUD、死亡与确认界面。特殊返回裁掉场景录制的废弃分支。接管不创建缺失的锚点，也不允许返回到接管前。旧版场景继续兼容格式 1。
+
+## v0.6.5 普通版
+
+- core/orders.gd 提供双职责分配、路口评分、限距可达性和参猎攻击席。tactics.gd 负责普通感知、通知和名额，formation.gd 只执行当前分工。paths.gd 在预编译通行边上优先沿距离递减方向试走，受阻分级放宽搜索，完整 BFS 兜底。预览在一次性副本上模拟等待。
+- hunt.gd 保留顶层 active 兼容 Lab，stage 0/1/2 对应 gather、pack、rage。resolve 在行动后采样并按存活推进。hunt.metrics 保存每轮各阶段与余波，directions 是行动后未被怪占用的可通行方向数分布，不扣红格。boxed 为至少三面邻怪。world.gd 换区成功后结算，summary.hunt_phases 随战绩归档。怪物新增状态均为标量或格坐标，动态统计和刺激窗口随历史独立复制。
+- settings.gd 登记参数，profiles.gd 只在读取旧档副本时补缺。ui/hunt_panel.gd 提供 F2 子页。scenes.gd 保留格式 1 的 923 旧核心指纹与迁移分支。Lab 保留 active 汇总，新增分段记录与报告。
+
+## v0.6.4.1 场景库
+
+- game/scenes.gd 用 Zstd 压缩的 Godot Variant 保存 .stm，禁用对象反序列化。格式 1 含初态、静态地形、节点差量、来源、版本、核心指纹、Lab 同格式路线与强化下标。未保存嵌套历史。更改不兼容状态结构时提升 FORMAT，并保留对应旧版。内置 game/scenarios/923.stm 独立于数据库和生成器。
+- ui/scenario_panel.gd 暂存原 Run，切换独立实验 Run，屏蔽存档、跨区和预设入口。改墙重新检查连通性、邻接、路径与巡逻区。静态图层如原主路仍是原生成标注。
+- lab/archives.py 与 archive_trial.gd 只在首次导出旧回放时重建初态，复用 ai_probe 核对逐步记录。固定模拟由 trial.gd 直接取模板起点，复用原策略、检查、报告和数据库。
+
 ## 普通版 v0.6.4 · 全新战术
 
 - core/tactics.gd 按一次有效行动依次感知、通知、分配追击和攻击名额、安排职责及行动顺序。core/formation.gd 只用可见信息和旧位置规划，复用通行、射线与寻路。预警和碰撞仍由 pursuit.gd 结算。狂猎参与者走原有分支，进入和退出通过 hunt.gd 重置战术记忆。旧版行为由 tactics 开关切回 engagement.gd。
@@ -79,7 +97,7 @@ Godot 4.6.3，GDScript，兼容渲染模式，Windows 本地开发。不依赖�
 - 角色对象引用不可跨回溯缓存。地图回溯后重新绘制。显示开关、声音、动画和特效事件不进历史。预测在临时副本上执行追击并恢复原状态和事件，不消费真实随机数。
 - core/growth.gd 管理成长。ruins.txt 的 o（普通豆）和 h（生命豆）解析至 state.beans，地形仍视为空地。成功进格触发 collect，生命立即结算。敌人阶段结束后 settle 汇总本行动的 bean 与 kill 事件，统一给经验。预测不调用 settle。
 - state.growth 包含 level、xp、needed、pending、rolls 和 taken。奖励抽取与追击分别使用 growth.rolls.rng 和 state.rng，共用 random.gd 算法。升级时固定三个不同属性的键并加入 pending。UI 的 selected 仅表示临时高亮，确认前不修改局面。
-- run.claim 检查资格、从队首取一份、结算后清空历史。不推进时间，保留其他奖励。未来购买成功后也调用 history.clear()。不在升级、预览或失败交易时清空。
+- run.claim 检查资格、从队首取一份、结算后清空历史。不推进时间，保留其他奖励。未来购买成功后也调用 Anchor.commit(run) 同步锚点。不在升级、预览或失败交易时清空。
 - balance.cfg 的 [growth] 节配置经验、回血、门槛和强化增量。F2 加经验直接调用 grant，不计步、不清历史，下次回溯至更早的行动前快照时同时撤销调试经验。
 - 静态表来自 balance.cfg，边界在 run.gd 的 BOUNDS，偶数宽度向上修成奇数。ruins.txt 用 . 表示地、P 表示出生点、E 表示敌人。当前界面和装饰按 21×15 布置，调整尺寸须同步改界面。
 - 导出 Windows 版本时需要安装与引擎匹配的模板，并在导出过滤器明确包含 *.cfg、*.txt。当前按源工程运行。

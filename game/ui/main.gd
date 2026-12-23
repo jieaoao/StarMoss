@@ -9,6 +9,7 @@ const DIRECTIONS = {
 	KEY_DOWN:Vector2i.DOWN, KEY_S:Vector2i.DOWN, KEY_RIGHT:Vector2i.RIGHT, KEY_D:Vector2i.RIGHT
 }
 const WorldUI = preload("res://ui/world_ui.gd")
+var scenes = preload("res://ui/scenario_panel.gd").new()
 var atlas = preload("res://ui/atlas.gd").new()
 var cam = preload("res://ui/camera.gd").new()
 var profiles = preload("res://ui/presets.gd").new()
@@ -36,6 +37,7 @@ func _ready():
 	add_child(audio)
 	reset_view()
 	profiles.setup(self)
+	scenes.setup(self)
 	refresh()
 	get_window().min_size = Vector2i(800,500)
 	mouse_default_cursor_shape = Control.CURSOR_ARROW
@@ -69,6 +71,7 @@ func reset_view():
 	animate("","")
 	arena.queue_redraw()
 	atlas.sync(run.state)
+	scenes.start(run.state)
 
 func adjust_camera():
 	cam.sync(run.state)
@@ -82,6 +85,12 @@ func adjust_camera():
 func _input(event):
 	if transition: return
 	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_MIDDLE and not event.pressed: cam.dragging = false
+	for field in [scenes.title,scenes.note]:
+		if field.has_focus() and event is InputEventKey:
+			if event.keycode in [KEY_ESCAPE,KEY_ENTER,KEY_KP_ENTER,KEY_F2]:
+				field.release_focus()
+				get_viewport().set_input_as_handled()
+			return
 	if profiles.field.has_focus() and event is InputEventKey:
 		if event.pressed and event.keycode in [KEY_ESCAPE,KEY_ENTER,KEY_KP_ENTER]:
 			profiles.field.release_focus()
@@ -100,6 +109,10 @@ func _input(event):
 			queue_redraw()
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		var id = zone_at(event.position)
+		if scenes.title.visible:
+			for field in [scenes.title,scenes.note]:
+				if field.get_rect().has_point(event.position): return
+				field.release_focus()
 		if overlay=="debug" and lab.tab==10 and profiles.field.visible and profiles.field.get_rect().has_point(event.position): return
 		if overlay=="" and id=="":
 			if not cam.FRAME.has_point(event.position): return
@@ -126,6 +139,8 @@ func _input(event):
 			command("pick"+str(code-KEY_1))
 		elif code == KEY_Z:
 			command("undo")
+		elif code in [KEY_B,KEY_N]:
+			command("anchor_cover" if code==KEY_B else "anchor_return")
 		elif code == KEY_R:
 			command("again" if overlay in ["ended","reset","final"] else "reset")
 		elif code == KEY_F2:
@@ -137,11 +152,44 @@ func _input(event):
 		elif code == KEY_ESCAPE:
 			command("cancel")
 		elif code in [KEY_ENTER,KEY_KP_ENTER]:
-			command("claim" if overlay=="reward" else ("end" if overlay == "dead" else "again"))
+			if overlay in ["anchor_cover","anchor_return"]: command("anchor_confirm")
+			else: command("claim" if overlay=="reward" else ("end" if overlay == "dead" else "again"))
+
+func anchor_command(id):
+	var s = run.state
+	if overlay in ["anchor_cover","anchor_return"]:
+		if id=="cancel":
+			overlay = "dead" if s.player.hp<=0 else ""
+		elif id=="anchor_confirm":
+			if overlay=="anchor_cover":
+				if run.Anchor.cover(s):
+					scenes.mark_anchor(s,"主动覆盖")
+					animate("","已覆盖锚点 · 奖励不变")
+			elif run.Anchor.restore(run):
+				scenes.record(run.state,"undo")
+				scenes.mark_anchor(run.state,"返回锚点")
+				cam.follow = true
+				old_positions.clear()
+				picked = ""
+				selected = -1
+				lab.target = -1
+				arena.queue_redraw()
+				animate("rewind","已返回锚点 · 本轮额外奖励折减")
+			overlay = "dead" if run.state.player.hp<=0 else ""
+		else: return
+	elif overlay=="" and id=="anchor_cover" and run.Anchor.can_cover(s):
+		overlay = id
+	elif overlay in ["","dead"] and id=="anchor_return" and run.Anchor.available(s):
+		overlay = id
+	else: return
+	refresh()
 
 func interact():
 	var s = run.state
 	if s.board.is_empty() or s.player.hp<=0: return
+	if scenes.active:
+		animate("","测试场景 · 不跨区，F2 可保存分支")
+		return
 	if s.board.exits.has(s.player.pos):
 		if s.board.kind=="boss" and not s.defeated:
 			animate("","先到首领图标按 F 模拟击败")
@@ -179,7 +227,27 @@ func travel():
 	queue_redraw()
 
 func command(id):
+	if overlay in ["anchor_cover","anchor_return"] or id in ["anchor_cover","anchor_return","anchor_confirm"]:
+		anchor_command(id)
+		return
 	if id=="open_slots": id="tab10"
+	if id=="sc_back": id="tab13"
+	if scenes.active and id in ["reset","restart_current","again"] and overlay in ["","debug","ended","dead","reset"]:
+		scenes.reset(self)
+		return
+	if scenes.active and overlay in ["dead","ended"] and id=="debug":
+		overlay="debug"
+		lab.tab=13
+		scenes.scan()
+		refresh()
+		return
+	if overlay=="debug" and id.begins_with("sc_"):
+		scenes.action(self,id.substr(3))
+		refresh()
+		return
+	if scenes.active and overlay=="debug":
+		if id in ["tab8","tab9","tab10","tab11"] or id.begins_with("slot") or id.begins_with("map_") or id.begins_with("plan") or id.begins_with("preset"): return
+		if scenes.anchor.mode!=2 and not (id.begins_with("tab") or id.begins_with("view_") or id in ["debug","cancel","range","intent"]): return
 	if overlay=="final":
 		if id=="again":
 			if not profiles.restart(self): return
@@ -247,6 +315,8 @@ func command(id):
 			selected = int(id.right(1))
 		"claim":
 			if selected >= 0 and run.claim(selected):
+				scenes.record(run.state,selected)
+				if not run.state.anchor.is_empty(): scenes.mark_anchor(run.state,"强化后锚点")
 				overlay = ""
 				selected = -1
 				animate("kill","强化生效 · 回溯历史已清空")
@@ -258,6 +328,7 @@ func command(id):
 			animate("","")
 		"undo":
 			if run.rewind():
+				scenes.record(run.state,"undo")
 				picked = ""
 				overlay = ""
 				arena.queue_redraw()
@@ -313,13 +384,20 @@ func command(id):
 							reset_view()
 							if run.legacy: atlas.pending = prior
 						if not msg.begins_with("生成失败") and not msg.begins_with("没有可用") and not msg.begins_with("最终阶段"):
-							profiles.changed(self,id)
+							if not scenes.active:
+								profiles.changed(self,id)
+								if msg=="已生效" and not scenes.trail.is_empty(): scenes.A.mark(scenes.trail,run.state,"参数修改")
+							elif msg=="已生效": scenes.capture_edit(run)
 				animate("",msg)
 				arena.queue_redraw()
-	if overlay=="debug" and id in ["range","intent"]: profiles.autosave(self)
+	if overlay=="debug" and id in ["range","intent"] and not scenes.active: profiles.autosave(self)
 	refresh()
 
 func refresh():
+	var showing = overlay=="debug" and lab.tab==13
+	if showing and not scenes.title.visible: scenes.scan()
+	scenes.fields(showing)
+	if scenes.active and run.state.player.hp<=0 and overlay=="": overlay="dead"
 	adjust_camera()
 	if not lab.focus(run.state):
 		lab.target = -1
@@ -338,6 +416,8 @@ func step(dir,kind):
 	if not run.act(dir,kind):
 		animate("wall","能量不足 · 移动回能" if kind=="attack" else "墙体阻挡 · 未消耗行动")
 	else:
+		var key = "." if kind=="wait" else "URDL"[run.DIRS.find(dir)]
+		scenes.record(s,key.to_lower() if kind=="attack" else key)
 		var cue = "move"
 		for e in run.events:
 			if e.type == "hit":
@@ -349,6 +429,8 @@ func step(dir,kind):
 				cue = "kill"
 		var message = "空挥" if s.log.has("空挥") else ""
 		for event in run.events:
+			if event.type=="hunt_prize":
+				message = "狂猎完成 · 金币 +%d   经验 +%d"%[event.gold,event.xp]
 			if event.type == "xp" and event.levels > 0:
 				message = "升至 %d 级 · 按 U 领取强化" % s.growth.level
 		animate(cue,message)

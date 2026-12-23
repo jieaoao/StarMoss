@@ -1,13 +1,20 @@
 extends RefCounted
 
+const Orders = preload("res://core/orders.gd")
 const Nav = preload("res://core/navigation.gd")
 const Group = preload("res://core/engagement.gd")
 const Formation = preload("res://core/formation.gd")
 const ROLES = ["巡逻","主攻","牵制","候补"]
 const BANDS = Formation.BANDS
 
+static func title(f,r):
+	return ["巡逻","追击","围堵","追击"][f.role] if r.dual else ROLES[f.role]
+
 static func reset(f):
 	f.hunt_lock = false
+	f.decision = 0
+	f.aim = null
+	f.tired = false
 	f.known = null
 	f.sees = false
 	f.lost = 0
@@ -41,7 +48,7 @@ static func sense(run,struck,contacted):
 			f.known = p
 			f.lost = 0
 			f.sweep = null
-			if not f.sent and (f.sees or hit):
+			if not f.tired and not f.sent and (f.sees or hit):
 				if r.broadcast: origins.append(f.pos)
 				f.sent = true
 		elif f.known!=null:
@@ -55,7 +62,7 @@ static func sense(run,struck,contacted):
 	# A recipient learns a single position. It cannot relay or refresh that report.
 	for source in origins:
 		for other in s.foes:
-			if other.wild or other.known!=null or other.sent: continue
+			if other.tired or other.wild or other.known!=null or other.sent: continue
 			if Nav.distance(source,other.pos)>r.signal_range: continue
 			if not Nav.clear_line(run,source,other.pos): continue
 			if r.limited and (Nav.distance(other.pos,p)>r.chase_range or not Nav.within_home(s,other,p)): continue
@@ -76,6 +83,8 @@ static func demote(s,f):
 		Group.withdraw(s,f)
 		f.target = null
 		f.role = 0
+		f.aim = null
+		f.decision = 0
 		f.hold = 0
 		f.queue_age = 0
 		f.unfit = 0
@@ -117,7 +126,7 @@ static func recruit(run,entry):
 	var r = run.state.rules
 	var fresh = f.last==null
 	if fresh:
-		f.wait = r.period
+		f.wait = Orders.period(run.state,f)
 		f.guard = r.protect_steps
 		f.goal = null
 	f.guard = maxi(0,f.guard-1)
@@ -129,7 +138,7 @@ static func recruit(run,entry):
 		if f.sweep==null or f.sweep==f.pos:
 			f.sweep = Formation.search_point(run,f)
 		f.target = f.sweep
-	if not f.sees or not r.attacks or f.cool>0:
+	if f.tired or not f.sees or not r.attacks or f.cool>0:
 		release(f)
 		f.queue_age = 0
 		return false
@@ -163,7 +172,7 @@ static func allocate(run,struck,contacted):
 		if f.warning:
 			f.guard = maxi(0,f.guard-1)
 			f.last = f.known
-			f.role = 1
+			if not r.dual or not f.role: f.role = 1
 			f.slot = true
 			f.waiting = false
 			f.mode = "warning"
@@ -188,6 +197,11 @@ static func allocate(run,struck,contacted):
 	for e in candidates: demote(s,e.foe)
 	seats.sort_custom(Group.earlier)
 	var available = (r.attack_max if r.attack_limit else seats.size()+locks)-locks
+	if (r.dual or r.staged) and s.hunt.phase=="active":
+		var remaining = Orders.param(s,"seats")-locks
+		for foe in s.foes:
+			if foe.wild and foe.warning: remaining -= 1
+		available = mini(available,remaining)
 	for i in seats.size():
 		var f = seats[i].foe
 		if i>=available:
@@ -197,6 +211,23 @@ static func allocate(run,struck,contacted):
 		f.hold = maxi(0,f.hold-1)
 		f.slot = true
 		f.queue_age = 0
+	if r.dual:
+		var team = []
+		for e in active:
+			var f = e.foe
+			f.waiting = not f.slot and r.attacks and f.sees and f.cool==0
+			f.cool = maxi(0,f.cool-1)
+			if f.sees: team.append(f)
+			else:
+				f.role = 1
+				f.aim = null
+				f.decision = 0
+		Orders.assign(run,team,false,struck)
+		for f in s.foes:
+			if f.wild: continue
+			if not f.role: f.cool = maxi(0,f.cool-1)
+			by_role[f.role].append(f)
+		return by_role[1]+by_role[2]+by_role[0]
 	var slots = [0,maxi(0,r.front_count-locks),r.flank_count,r.reserve_count]
 	for e in active:
 		var f = e.foe

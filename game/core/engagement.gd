@@ -124,7 +124,7 @@ static func allocate(run,struck,contacted):
 				withdraw(s,f)
 			continue
 		f.guard = maxi(0,f.guard-1) if f.last!=null else maxi(0,r.protect_steps-1)
-		if not r.attacks:
+		if f.tired or not r.attacks:
 			f.slot = false
 			f.charge = 0
 			continue

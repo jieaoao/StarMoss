@@ -69,6 +69,8 @@ func movement():
 	var s = run.state
 	s.invincible = true
 	run.debug_edit("hunt_limit")
+	# Exercise replay across every transition with the barriers switched off.
+	for k in ["clear_pack","clear_rage","clear_reward"]: run.debug_edit(k)
 	run.debug_edit("begin")
 	for i in 20:
 		if i in [0,9,19]:
