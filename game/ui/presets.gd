@@ -6,7 +6,7 @@ var entries = {}
 var scroll = VScrollBar.new()
 var order = []
 var plan = -1
-const ROWS = 12
+const ROWS = 14
 var selected = 4
 var previous = {}
 var pending = ""
@@ -109,7 +109,7 @@ func changed(ui,id):
 
 func open(ui):
 	entries.clear()
-	order = [0,Store.V651,Store.V65,Store.V641,Store.PREVIOUS,Store.CLASSIC,1,2,3]
+	order = [0,Store.V66,Store.V652,Store.V651,Store.V65,Store.V641,Store.PREVIOUS,Store.CLASSIC,1,2,3]
 	var last = bank.highest()
 	var end = Store.FIRST+Store.PAGE*(1+int((last-Store.FIRST+1)/float(Store.PAGE)))
 	order.append_array(range(Store.FIRST,end))
@@ -155,7 +155,7 @@ func panel(ui):
 		var title = entries[i].get("title","空存档" if i>=4 or i<0 else ["默认设置","自动暂存","切换前备份","旧战斗预设"][i])
 		var prefix = "%02d   "%(i-3) if i>=4 else "只读    "
 		if i<4 and entries[i].is_empty(): title += "   ·   无"
-		ui.button("slot"+str(i),186,222+row*36,374,33,prefix+title,"on" if i==selected else "normal")
+		ui.button("slot"+str(i),186,222+row*31,374,29,prefix+title,"on" if i==selected else "normal")
 	if entry.is_empty():
 		ui.label(611,270,"此位置还没有可用参数",19,ui.MUTED)
 		ui.label(611,310,"选一个编号存档，输入名称后保存。",17)
@@ -166,7 +166,7 @@ func panel(ui):
 		var region = "手工图" if p.fixed else "%d × %d    %d-%d    %s"%[p.world.w,p.world.h,a.stage,a.zone,"种子 "+str(a.seed) if p.locked else "随机种子"]
 		ui.label(611,246,entry.title+"    "+entry.time,15,ui.MUTED)
 		ui.label(611,283,region,18,ui.TEAL,true)
-		ui.label(611,319,"生命 %d     攻击 %d     射程 %d～%d     回溯 %d"%[r.health,r.power,r.blind+1,r.blind+r.length,r.capacity],16)
+		ui.label(611,319,"生命 %d     攻击 %d     射程 %d～%d     回溯 %d"%[r.health,r.power,r.blind+1,r.blind+r.length,r.normal_depth if r.time_v2 else r.capacity],16)
 		ui.label(611,352,"初始能量 %d / %d     攻击耗能 %d"%[r.initial_energy,r.max_energy,r.attack_cost],16)
 		ui.label(611,385,"狂猎 %s     刷新 %s     无敌 %s"%[on(r.hunt_enabled),on(r.spawn_enabled),on(p.invincible)],16)
 		ui.label(611,419,"怪物生命 %d     追击间隔 %d     感知 %d"%[r.enemy_health,r.period,r.sight],16)

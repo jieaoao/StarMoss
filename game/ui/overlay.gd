@@ -47,7 +47,7 @@ static func refresh(ui):
 							if not Nav.within_home(s,f,p+d):
 								boundary[[p,d]] = true
 	var player = {}
-	if ui.ranges:
+	if ui.ranges or (run.state.rules.weapon_version and ui.vision_ui.active(ui)):
 		for d in run.DIRS:
 			for p in run.weapon.cells(run,d):
 				player[p] = run.foe_at(p)!=null
@@ -78,7 +78,7 @@ static func draw(ui):
 		ui.draw_line(start-d.orthogonal()*12,start+d.orthogonal()*12,Color("bec7d9"),2)
 
 static func labels(ui):
-	if ui.ranges and not ui.markings.is_empty():
+	if not ui.markings.is_empty():
 		for target in ui.markings[4][0]:
 			if ui.markings[4][0][target]:
 				var mark = ui.cell(target)+Vector2(-10,6)

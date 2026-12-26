@@ -101,6 +101,7 @@ static func dialog(ui,s):
 	ui.panel(355,248,570,304,ui.INK,ui.RIM)
 	ui.center(640,307,"进入 "+title+"？" if gate else title+" · 占位",28,ui.GOLD,true)
 	var note = "确认将清空回溯历史，无法返回本区域。" if gate else "此处仅供查看，暂不提供实际功能。"
+	if gate and s.deep: note = "确认离区将结束推演，清空历史，不退还推演能量。"
 	if boss: note = "模拟击败首领后，顶部出口将开放。"
 	if title=="首领" and s.defeated: note = "已模拟击败首领，顶部出口已开放。"
 	ui.center(640,364,note,18,ui.WHITE)
@@ -108,7 +109,7 @@ static func dialog(ui,s):
 	if gate and s.hunt.phase=="active":
 		hint = "未结束的狂猎不会发放生存奖励。"
 		if s.rules.staged:
-			hint = "提前撤离只结已完成阶段，锚点失效，不含击杀档。"
+			hint = "提前撤离只结已完成阶段，放弃整轮重试，不含击杀档。" if s.rules.time_v2 else "提前撤离只结已完成阶段，锚点失效，不含击杀档。"
 			var q = ui.run.Hunt.quote(s,true)
 			ui.center(640,434,ui.AnchorUI.amount(q,"xp")+"     "+ui.AnchorUI.amount(q,"gold"),15,ui.GOLD)
 	elif gate and s.hunt.phase=="rest" and not s.hunt.receipt.is_empty():
@@ -147,4 +148,7 @@ static func report(ui,s):
 	ui.button("prev_record",268,614,209,48,"上一张","normal",page==0)
 	ui.button("next_record",493,614,209,48,"下一张","normal",page>=s.records.size())
 	ui.button("again" if s.ended else "cancel",718,614,284,48,"回车   新的一局" if s.ended else "Esc   继续游戏","green")
-	ui.center(640,709,"种子 %d   ·   左右按钮浏览已走过的区域"%local.seed,16,ui.MUTED)
+	if s.rules.time_v2 and local.has("discarded"):
+		var d = local.discarded
+		ui.center(640,709,"种子 %d   ·   已撤销推演和重试 %d 步 / %d 杀 / 受伤 %d   ·   整轮重试 %d 次"%[local.seed,d.turns,d.kills,d.damage,d.retries],16,ui.MUTED)
+	else: ui.center(640,709,"种子 %d   ·   左右按钮浏览已走过的区域"%local.seed,16,ui.MUTED)

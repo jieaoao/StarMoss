@@ -27,6 +27,7 @@ var hint = ""
 var prediction = []
 
 func _ready():
+	get_window().focus_exited.connect(func(): time_ui.release_focus())
 	run = RunModel.new()
 	if not fixed_test: run.campaign()
 	arena.run = run
@@ -50,6 +51,10 @@ func _ready():
 			get_window().move_to_center()
 
 func _process(delta):
+	if time_ui.pressed_at>=0: time_ui.poll(self)
+	if intel.notice and Time.get_ticks_msec()>=intel.notice_until:
+		intel.notice = ""
+		queue_redraw()
 	energy_flash = maxf(0,energy_flash-delta*3.5)
 	if transition: queue_redraw()
 	if age < 1.2:
@@ -63,6 +68,11 @@ func zone_at(pos):
 	return ""
 
 func reset_view():
+	reverse.clear()
+	time_ui.reset()
+	vision_ui.reset()
+	intel.clear()
+	intel.notice = ""
 	cam.reset(run.state)
 	arena.size = cam.extent
 	lab.target = -1
@@ -83,7 +93,10 @@ func adjust_camera():
 	queue_redraw()
 
 func _input(event):
-	if transition: return
+	if transition:
+		if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_V:
+			intel.tell(self,"切换区域时无法发动洞察")
+		return
 	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_MIDDLE and not event.pressed: cam.dragging = false
 	for field in [scenes.title,scenes.note]:
 		if field.has_focus() and event is InputEventKey:
@@ -98,6 +111,7 @@ func _input(event):
 		return
 	if overlay=="debug" and lab.tab==10 and profiles.wheel(event): return
 	if overlay=="debug" and lab.tab==9 and atlas.key_input(self,event): return
+	if run.state.rules.time_v2 and time_ui.input(self,event): return
 	if overlay=="" and cam.input(event,run.state):
 		adjust_camera()
 		return
@@ -109,6 +123,7 @@ func _input(event):
 			queue_redraw()
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		var id = zone_at(event.position)
+		if event.double_click and (id=="scan" or overlay=="scan" or intel.visible(run.state)): return
 		if scenes.title.visible:
 			for field in [scenes.title,scenes.note]:
 				if field.get_rect().has_point(event.position): return
@@ -117,6 +132,12 @@ func _input(event):
 		if overlay=="" and id=="":
 			if not cam.FRAME.has_point(event.position): return
 			var pos = cam.tile(event.position)
+			if vision_ui.active(self):
+				vision_ui.choose(self,pos)
+				return
+			if intel.visible(run.state):
+				intel.select_mark(self,pos)
+				return
 			picked = WorldUI.describe(run,pos)
 			var f = run.foe_at(pos)
 			lab.target = f.id if f and f.id!=lab.target else -1
@@ -125,7 +146,14 @@ func _input(event):
 			command(id)
 	elif event is InputEventKey and event.pressed and not event.echo and not event.is_command_or_control_pressed() and not event.alt_pressed:
 		var code = event.keycode
-		if overlay == "" and code in DIRECTIONS:
+		if armory.key(self,code): return
+		if code==KEY_V:
+			command("scan")
+		elif overlay=="scan" and code in [KEY_ENTER,KEY_KP_ENTER]:
+			command("scan_confirm")
+		elif overlay=="" and code==KEY_ESCAPE and intel.visible(run.state):
+			command("scan")
+		elif overlay == "" and code in DIRECTIONS:
 			step(DIRECTIONS[code],"attack" if code in [KEY_UP,KEY_LEFT,KEY_DOWN,KEY_RIGHT] else "move")
 		elif overlay=="" and code==KEY_SPACE:
 			step(Vector2i.ZERO,"wait")
@@ -140,7 +168,9 @@ func _input(event):
 		elif code == KEY_Z:
 			command("undo")
 		elif code in [KEY_B,KEY_N]:
-			command("anchor_cover" if code==KEY_B else "anchor_return")
+			if not run.state.rules.time_v2: command("anchor_cover" if code==KEY_B else "anchor_return")
+		elif code==KEY_T and overlay=="dead" and run.state.rules.time_v2:
+			command("anchor_return")
 		elif code == KEY_R:
 			command("again" if overlay in ["ended","reset","final"] else "reset")
 		elif code == KEY_F2:
@@ -148,7 +178,7 @@ func _input(event):
 		elif code == KEY_Q:
 			command("range")
 		elif code == KEY_E:
-			command("intent")
+			if overlay=="debug" or not run.state.rules.time_v2: command("intent")
 		elif code == KEY_ESCAPE:
 			command("cancel")
 		elif code in [KEY_ENTER,KEY_KP_ENTER]:
@@ -166,15 +196,19 @@ func anchor_command(id):
 					scenes.mark_anchor(s,"主动覆盖")
 					animate("","已覆盖锚点 · 奖励不变")
 			elif run.Anchor.restore(run):
-				scenes.record(run.state,"undo")
-				scenes.mark_anchor(run.state,"返回锚点")
+				reverse.build(self,s,[],true)
+				if run.state.rules.time_v2:
+					scenes.retry_round(run.state)
+				else:
+					scenes.record(run.state,"undo")
+					scenes.mark_anchor(run.state,"返回锚点")
 				cam.follow = true
 				old_positions.clear()
 				picked = ""
 				selected = -1
 				lab.target = -1
 				arena.queue_redraw()
-				animate("rewind","已返回锚点 · 本轮额外奖励折减")
+				animate("rewind","已重试本轮 · 额外奖励折减" if run.state.rules.time_v2 else "已返回锚点 · 本轮额外奖励折减")
 			overlay = "dead" if run.state.player.hp<=0 else ""
 		else: return
 	elif overlay=="" and id=="anchor_cover" and run.Anchor.can_cover(s):
@@ -227,6 +261,15 @@ func travel():
 	queue_redraw()
 
 func command(id):
+	if transition: return
+	if armory.action(self,id): return
+	if run.state.rules.time_v2 and time_ui.command(self,id):
+		reverse.clear()
+		return
+	if overlay=="scan" or id in ["scan","scan_confirm"]:
+		if transition: intel.tell(self,"切换区域时无法发动洞察")
+		else: intel.handle(self,id)
+		return
 	if overlay in ["anchor_cover","anchor_return"] or id in ["anchor_cover","anchor_return","anchor_confirm"]:
 		anchor_command(id)
 		return
@@ -248,6 +291,9 @@ func command(id):
 	if scenes.active and overlay=="debug":
 		if id in ["tab8","tab9","tab10","tab11"] or id.begins_with("slot") or id.begins_with("map_") or id.begins_with("plan") or id.begins_with("preset"): return
 		if scenes.anchor.mode!=2 and not (id.begins_with("tab") or id.begins_with("view_") or id in ["debug","cancel","range","intent"]): return
+	if overlay=="debug" and id.begins_with("arms_") and lab.tab==14:
+		armory.tune(self,id)
+		return
 	if overlay=="final":
 		if id=="again":
 			if not profiles.restart(self): return
@@ -316,23 +362,31 @@ func command(id):
 		"claim":
 			if selected >= 0 and run.claim(selected):
 				scenes.record(run.state,selected)
-				if not run.state.anchor.is_empty(): scenes.mark_anchor(run.state,"强化后锚点")
+				if not run.state.rules.time_v2 and not run.state.anchor.is_empty(): scenes.mark_anchor(run.state,"强化后锚点")
 				overlay = ""
 				selected = -1
 				animate("kill","强化生效 · 回溯历史已清空")
 		"cancel":
 			overlay = ""
 		"debug":
+			intel.notice = ""
 			overlay = "" if overlay=="debug" else "debug"
 			if overlay=="debug" and lab.tab==10: profiles.open(self)
 			animate("","")
 		"undo":
+			var old = run.state
+			var log_events = run.history.logs.back() if run.history.logs else []
 			if run.rewind():
+				intel.notice = ""
+				reverse.build(self,old,log_events)
+				vision_ui.reset()
 				scenes.record(run.state,"undo")
 				picked = ""
 				overlay = ""
 				arena.queue_redraw()
-				animate("rewind","已回溯 1 步")
+				animate("rewind","" if reverse.active else "已回溯 1 步")
+			elif run.state.rules.time_v2 and overlay=="":
+				intel.tell(self,"已回到推演起点" if run.state.deep else "没有可回退的历史")
 		"reset","restart_current":
 			overlay = "reset"
 		"again":
@@ -394,6 +448,8 @@ func command(id):
 	refresh()
 
 func refresh():
+	if run.state.insight.is_empty(): intel.clear()
+	vision_ui.refresh(self)
 	var showing = overlay=="debug" and lab.tab==13
 	if showing and not scenes.title.visible: scenes.scan()
 	scenes.fields(showing)
@@ -405,7 +461,10 @@ func refresh():
 	Overlay.refresh(self)
 	queue_redraw()
 
-func step(dir,kind):
+func step(dir,kind,confirmed=false):
+	if overlay!="" or transition: return
+	reverse.clear()
+	if not confirmed and time_ui.prompt(self,dir,kind): return
 	picked = ""
 	old_positions.clear()
 	var s = run.state
@@ -413,7 +472,7 @@ func step(dir,kind):
 	for foe in s.foes:
 		old_positions[foe.id] = foe.pos
 	var energy_before = s.player.energy
-	if not run.act(dir,kind):
+	if not run.act(dir,kind,confirmed):
 		animate("wall","能量不足 · 移动回能" if kind=="attack" else "墙体阻挡 · 未消耗行动")
 	else:
 		var key = "." if kind=="wait" else "URDL"[run.DIRS.find(dir)]
@@ -433,6 +492,14 @@ func step(dir,kind):
 				message = "狂猎完成 · 金币 +%d   经验 +%d"%[event.gold,event.xp]
 			if event.type == "xp" and event.levels > 0:
 				message = "升至 %d 级 · 按 U 领取强化" % s.growth.level
+		for event in run.events:
+			if event.type=="deep_end":
+				message = "狂猎完成 · 推演能量返还 %d"%event.amount
+		var notes = []
+		for e in run.events:
+			if e.type in ["loot","pickup","break","full"]:
+				notes.append({"loot":"掉落 ","pickup":"拾取 ","break":"损坏 ","full":"满槽 · F 交换 "}[e.type]+e.item)
+		if notes: message = "   ".join(notes.slice(0,3))
 		animate(cue,message)
 		if s.player.energy>energy_before:
 			energy_flash = 1.0
@@ -445,6 +512,7 @@ func step(dir,kind):
 	refresh()
 
 func animate(cue, message):
+	if cue!="rewind": reverse.clear()
 	energy_flash = 0.0
 	effect = cue
 	hint = message
@@ -458,6 +526,7 @@ func cell(pos):
 	return ORIGIN+local if drawing_world else cam.offset+local*cam.scale
 
 func location(actor):
+	if reverse.active: return reverse.position(self,actor)
 	if effect in ["move","hit","kill","hurt"]:
 		if age < 0.1 and old_positions.has(actor.id):
 			return cell(old_positions[actor.id]).lerp(cell(actor.pos),1.0-pow(1.0-age*10,3)).round()
@@ -472,6 +541,10 @@ func _draw():
 		return
 	var s = run.state
 	var hero = s.player
+	var seeing = vision_ui.active(self) and not vision_ui.data.is_empty()
+	if arena.small and (intel.visible(s) or seeing):
+		draw_rect(cam.FRAME,Color("060d1c88"))
+	if seeing: vision_ui.under(self)
 	drawing_world = true
 	var shift = cam.offset-ORIGIN*cam.scale
 	draw_set_transform(shift,0,Vector2.ONE*cam.scale)
@@ -484,16 +557,22 @@ func _draw():
 		draw_actors(s,hero)
 	drawing_world = false
 	draw_set_transform(Vector2.ZERO)
+	if intel.visible(s): intel.draw(self,s)
+	if seeing: vision_ui.over(self)
+	if run.Arms.enabled(s): armory.draw_map(self,s)
+	if reverse.active: reverse.draw(self)
 	WorldUI.frame(self)
+	if intel.visible(s) or seeing or run.Arms.enabled(s) and lab.layers.warning: intel.warnings(self,s)
 	draw_hud()
-	if hint and age < 1.1 and overlay in ["","debug"]:
+	if hint and not reverse.active and age < 1.1 and overlay in ["","debug"]:
 		var x = 640 if overlay else 481
-		var y = 698 if overlay else 734
+		var y = 698 if overlay else (88 if run.Arms.enabled(s) else 734)
 		panel(x-205,y,410,40,INK,RIM)
 		center(x,y+26,hint,16,TEAL)
 	if transition:
 		rect(0,0,1280,800,Color(INK,fade))
 		center(640,408,transition,32,Color(GOLD,fade),true)
+	intel.message(self)
 
 func draw_actors(s,hero):
 	draw_items(s)
@@ -510,6 +589,7 @@ func draw_actors(s,hero):
 				for p in e.cells:
 					draw_rect(Rect2(cell(p)-Vector2(12,12),Vector2(24,24)),Color(RED,0.7-age*3))
 	for foe in s.foes:
+		if reverse.hidden(self,foe.id): continue
 		var pt = location(foe)
 		if foe.wild:
 			draw_rect(Rect2(pt-Vector2(12,12),Vector2(24,24)),Color("8435cc88"))

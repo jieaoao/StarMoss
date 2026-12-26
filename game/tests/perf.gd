@@ -12,7 +12,7 @@ func _init():
 		var base = OS.get_static_memory_usage()
 		var start = Time.get_ticks_usec()
 		for i in 5: run.wait_turn()
-		print(c.w,"x",c.h," generation ",run.generation_ms," ms, 5 normal avg ",(Time.get_ticks_usec()-start)/5000.0," ms, 5 frames KB ",(OS.get_static_memory_usage()-base)/1024.0)
+		print(c.w,"x",c.h," generation ",run.generation_ms," ms, 5 normal avg ",(Time.get_ticks_usec()-start)/5000.0," ms, retained frames ",run.history.frames.size()," KB ",(OS.get_static_memory_usage()-base)/1024.0)
 		start = Time.get_ticks_usec()
 		for i in 100:
 			for d in run.DIRS: run.weapon.cells(run,d)
@@ -25,6 +25,21 @@ func _init():
 		start = Time.get_ticks_usec()
 		for i in 5: run.wait_turn()
 		print("wild ms ",(Time.get_ticks_usec()-start)/5000.0)
+		var probe = Run.new()
+		probe.state = Run.History.snapshot(s)
+		assert(probe.Deep.begin(probe))
+		var vision = preload("res://core/vision.gd")
+		var total = 0
+		var count = 0
+		for i in 8:
+			assert(probe.wait_turn())
+			var t = Time.get_ticks_usec()
+			var v = vision.build(probe)
+			total += Time.get_ticks_usec()-t
+			count = v.tracks.size()
+		print("enhanced ",c.w,"x",c.h," foes ",probe.state.foes.size()," 8 previews mean ms ",total/8000.0," tracks ",count)
+		for i in 8: assert(probe.rewind())
+		assert(probe.state.foes==s.foes and probe.state.rng==s.rng)
 		for phase in ["pack","rage"]:
 			var steps = s.rules[phase+"_time"]
 			start = Time.get_ticks_usec()

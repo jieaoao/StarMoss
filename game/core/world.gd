@@ -104,6 +104,7 @@ static func generate(run,c,spec):
 		b.links = preload("res://core/paths.gd").compile(b.adj,b.w)
 		s.board = b
 		for p in positions: run.spawn(p)
+		run.Arms.supply(s)
 		run.generation_ms = (Time.get_ticks_usec()-start_time)/1000.0
 		return true
 	return false
@@ -113,11 +114,14 @@ static func tally(s):
 	result.merge({"steps":s.turn,"kills":s.kills,"started":s.hunt.started,"completed":s.hunt.completed,"wild":s.hunt.total})
 	return result
 
-static func summary(s):
+static func summary(s,audit=[]):
 	var local = tally(s)
 	for k in s.baseline:
 		local[k] -= s.baseline[k]
 	local.hunt_phases = s.hunt.metrics.duplicate(true)
+	local.discarded = s.discarded.duplicate()
+	local.weapons = s.arms.stats.duplicate(true)
+	local.withdrawn = audit.duplicate(true)
 	local.peaks = s.peaks.duplicate(true)
 	local.merge({"name":title(s.board),"hp":s.player.hp,"energy":s.player.energy,"level":s.growth.level,
 		"short":s.board.shortest.size()-1,"seed":s.board.seed,"debug":s.debugged})
@@ -137,6 +141,8 @@ static func load_zone(run,c,spec,keep,advance=false,rules=null,caps=null):
 	var s = run.state
 	s.cap_overrides = (prev.cap_overrides if keep else {}).duplicate() if caps==null else caps.duplicate()
 	if keep:
+		s.focus = mini(prev.focus,s.rules.deep_max)
+		for key in ["slots","hand","serial"]: s.arms[key] = prev.arms[key]
 		for key in ["growth","turn","stats","gold","invincible","kills","rng","records","cleared","stages_done","debugged","next_id"]:
 			s[key] = prev[key]
 		for k in ["hp","energy"]: s.player[k] = prev.player[k]
@@ -148,6 +154,7 @@ static func load_zone(run,c,spec,keep,advance=false,rules=null,caps=null):
 		run.events = events
 		return false
 	if advance:
+		prev.deep = {}
 		# Generation succeeded. The old and new zone share growth and cumulative stats.
 		if prev.rules.staged and prev.hunt.phase=="active":
 			run.Hunt.pay(prev,true)
@@ -159,7 +166,7 @@ static func load_zone(run,c,spec,keep,advance=false,rules=null,caps=null):
 				s.log = ["提前撤离 · 狂猎结算","经验  原 %d  扣 %d  实得 %d"%[q.xp+q.xp_cut,q.xp_cut,q.xp],
 					"金币  原 %d  扣 %d  实得 %d"%[q.gold+q.gold_cut,q.gold_cut,q.gold]]
 		s.records = prev.records.duplicate()
-		s.records.append(summary(prev))
+		s.records.append(summary(prev,history.audit))
 		s.cleared += int(prev.board.kind=="field")
 		s.stages_done += int(prev.board.kind=="boss")
 	s.hunt.highest = s.player.pos.y
@@ -175,8 +182,9 @@ static func travel(run):
 	if dest.kind=="end":
 		s.anchor = {}
 		s.insight = {}
+		s.deep = {}
 		s.records = s.records.duplicate()
-		s.records.append(summary(s))
+		s.records.append(summary(s,run.history.audit))
 		s.stages_done += 1
 		s.complete = true
 		s.ended = true

@@ -46,7 +46,9 @@ static func confirm(ui,s):
 		ui.center(640,456,"覆盖不扣奖励，不消耗行动。",17,ui.MUTED)
 	else:
 		ui.center(640,401,"放弃锚点后的行动、击杀、拾取和升级，清空普通回溯。",18)
-		ui.center(640,438,"主动返回和死亡重试共用最后 1 次机会。",17,ui.MUTED)
+		var note = "主动返回和死亡重试共用最后 1 次机会。"
+		if s.insight_spent.has(s.hunt.started): note += " 情报失效，洞察次数不返还。"
+		ui.center(640,438,note,17,ui.MUTED)
 		ui.center(640,480,"本轮狂猎额外经验扣 %d%%，额外金币扣 %d%%。正常收益不扣。"%[s.rules.anchor_xp_pct,s.rules.anchor_gold_pct],18,ui.GOLD,true)
 	ui.button("cancel",321,528,291,53,"Esc  取消")
 	ui.button("anchor_confirm",633,528,326,53,"回车  确认覆盖" if cover else "回车  确认返回","green")

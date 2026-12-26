@@ -9,7 +9,91 @@ const TACTICS = ["tactics","broadcast","yield_lane","signal_range","chase_range"
 const NEW = ["dual", "staged", "stimulus", "reinforce", "fatigue", "clear_gather", "clear_pack", "clear_rage", "clear_reward", "predict", "intercept", "junction", "local_count", "local_cycle", "local_ratio", "alert_pct", "notice", "burst_window", "burst_need", "burst_gain", "burst_cap", "burst_cd", "slow", "cool_pct", "base_gold", "base_xp", "xp_1", "xp_2", "xp_3", "gather_time", "gather_move", "gather_seats", "gather_cycle", "gather_count", "gather_ratio", "gather_spawn", "gather_weight", "pack_time", "pack_move", "pack_seats", "pack_cycle", "pack_count", "pack_ratio", "pack_spawn", "pack_weight", "rage_time", "rage_move", "rage_seats", "rage_cycle", "rage_count", "rage_ratio", "rage_spawn", "rage_weight"]
 const ANCHOR = ["anchor_enabled","anchor_gold_pct","anchor_xp_pct"]
 const INSIGHT = ["insight_enabled","insight_turns"]
+const TIME = ["time_v2","deep_enabled","normal_depth","hunt_depth","deep_depth","deep_max","deep_initial","deep_cost","deep_gain","deep_refund","deep_hold_ms","danger_range","danger_enabled","trails_enabled"]
+const ARMS = ["weapon_version","weapons_enabled","supply_group","supply_gap","supply_rate","supply_cap","supply_floor","break_pct","stun_guard","spear_base0","spear_base1","spear_base2","spear_base3","spear_pct","spear_cost","spear_life","spear_pass","axe_base0","axe_base1","axe_base2","axe_base3","axe_pct","axe_cost","axe_life","axe_rows","axe_width","axe_pass","hammer_base0","hammer_base1","hammer_base2","hammer_base3","hammer_pct","hammer_cost","hammer_life","hammer_chain","hammer_cycle","spear_len0","spear_len1","spear_len2","spear_len3","stun_time0","stun_time1","stun_time2","stun_time3","hammer_wall0","hammer_wall1","hammer_wall2","hammer_wall3","axe_hit0","axe_hit1","axe_hit2","axe_hit3","axe_kill0","axe_kill1","axe_kill2","axe_kill3","axe_cap0","axe_cap1","axe_cap2","axe_cap3","axe_start","axe_max","axe_mend","axe_bonus","axe_limit","quality_a0","quality_a1","quality_a2","quality_a3","quality_b0","quality_b1","quality_b2","quality_b3","quality_c0","quality_c1","quality_c2","quality_c3","quality_d0","quality_d1","quality_d2","quality_d3"]
 const LIMITS = {
+	"supply_group":[1,100],
+	"supply_gap":[0,50],
+	"supply_rate":[0,100],
+	"supply_cap":[0,99],
+	"supply_floor":[0,99],
+	"break_pct":[0,999],
+	"stun_guard":[0,99],
+	"spear_base0":[0,999],
+	"spear_base1":[0,999],
+	"spear_base2":[0,999],
+	"spear_base3":[0,999],
+	"spear_pct":[0,999],
+	"spear_cost":[1,999],
+	"spear_life":[1,999],
+	"spear_pass":[0,999],
+	"axe_base0":[0,999],
+	"axe_base1":[0,999],
+	"axe_base2":[0,999],
+	"axe_base3":[0,999],
+	"axe_pct":[0,999],
+	"axe_cost":[1,999],
+	"axe_life":[1,999],
+	"axe_rows":[1,10],
+	"axe_width":[1,11],
+	"axe_pass":[0,999],
+	"hammer_base0":[0,999],
+	"hammer_base1":[0,999],
+	"hammer_base2":[0,999],
+	"hammer_base3":[0,999],
+	"hammer_pct":[0,999],
+	"hammer_cost":[1,999],
+	"hammer_life":[1,999],
+	"hammer_chain":[0,10],
+	"hammer_cycle":[1,10],
+	"spear_len0":[1,50],
+	"spear_len1":[1,50],
+	"spear_len2":[1,50],
+	"spear_len3":[1,50],
+	"stun_time0":[1,99],
+	"stun_time1":[1,99],
+	"stun_time2":[1,99],
+	"stun_time3":[1,99],
+	"hammer_wall0":[0,999],
+	"hammer_wall1":[0,999],
+	"hammer_wall2":[0,999],
+	"hammer_wall3":[0,999],
+	"axe_hit0":[0,999],
+	"axe_hit1":[0,999],
+	"axe_hit2":[0,999],
+	"axe_hit3":[0,999],
+	"axe_kill0":[0,999],
+	"axe_kill1":[0,999],
+	"axe_kill2":[0,999],
+	"axe_kill3":[0,999],
+	"axe_cap0":[0,999],
+	"axe_cap1":[0,999],
+	"axe_cap2":[0,999],
+	"axe_cap3":[0,999],
+	"axe_start":[1,100],
+	"axe_max":[100,500],
+	"axe_mend":[0,99],
+	"axe_bonus":[0,99],
+	"axe_limit":[0,99],
+	"quality_a0":[0,999],
+	"quality_a1":[0,999],
+	"quality_a2":[0,999],
+	"quality_a3":[0,999],
+	"quality_b0":[0,999],
+	"quality_b1":[0,999],
+	"quality_b2":[0,999],
+	"quality_b3":[0,999],
+	"quality_c0":[0,999],
+	"quality_c1":[0,999],
+	"quality_c2":[0,999],
+	"quality_c3":[0,999],
+	"quality_d0":[0,999],
+	"quality_d1":[0,999],
+	"quality_d2":[0,999],
+	"quality_d3":[0,999],
+	"normal_depth":[0,100],"hunt_depth":[0,100],"deep_depth":[1,100],
+	"deep_max":[1,999],"deep_initial":[0,999],"deep_cost":[0,999],"deep_gain":[0,999],
+	"deep_refund":[0,100],"deep_hold_ms":[150,2000],"danger_range":[1,5],
 	"insight_turns":[1,99],
 	"anchor_gold_pct":[0,100],"anchor_xp_pct":[0,100],
 	"predict":[1, 10],"intercept":[2, 20],"junction":[1, 5],"local_count":[0, 20],
@@ -48,7 +132,8 @@ const LIMITS = {
 	"spawn_min":[1,100],"spawn_max":[1,100],"wild_min":[1,100],"wild_max":[1,100]
 }
 const FLAGS = ["dual", "staged", "stimulus", "reinforce", "fatigue", "clear_gather", "clear_pack", "clear_rage", "clear_reward","tactics","broadcast","yield_lane","aggro_limit","attack_limit","patrol","limited","occlusion","attacks","charging","movement","collision","infinite_energy",
-	"hunt_enabled","hunt_charge","hunt_vision","hunt_limit","hunt_bonus","spawn_enabled","anchor_enabled","insight_enabled"]
+	"hunt_enabled","hunt_charge","hunt_vision","hunt_limit","hunt_bonus","spawn_enabled","anchor_enabled","insight_enabled",
+	"time_v2","deep_enabled","danger_enabled","trails_enabled","weapons_enabled","weapon_version"]
 
 static func valid(r):
 	return (r.enemy_min<=r.enemy_max and r.spawn_min<=r.spawn_max and r.wild_min<=r.wild_max
@@ -58,7 +143,7 @@ static func valid(r):
 static func bounded(key,value):
 	var limits = LIMITS[key]
 	var n = clampi(int(value),limits[0],limits[1])
-	return n | 1 if key in ["width","enemy_width"] else n
+	return n | 1 if key in ["width","enemy_width","axe_width"] else n
 
 static func defaults():
 	var config = ConfigFile.new()

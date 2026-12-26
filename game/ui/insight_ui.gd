@@ -26,8 +26,8 @@ func tell(ui,text):
 
 func message(ui):
 	if notice=="" or Time.get_ticks_msec()>=notice_until: return
-	ui.panel(437,10,406,56,ui.INK,ui.GOLD)
-	ui.center(640,45,notice,17,ui.GOLD,true)
+	ui.panel(277,99,402,43,ui.INK,ui.GOLD)
+	ui.center(478,127,notice,16,ui.GOLD,true)
 
 func handle(ui,id):
 	var s = ui.run.state
@@ -73,7 +73,7 @@ func confirm(ui,s):
 	ui.panel(316,222,648,356,ui.INK,"4dabbf")
 	ui.center(640,282,Orders.NAMES[s.hunt.stage]+" · 发动战术洞察？",26,ui.WHITE,true)
 	ui.center(640,329,"本阶段仅一次，回溯不返还次数。",19,ui.GOLD,true)
-	ui.center(640,370,"记录当前全图情报，持续 %d 次有效行动，切换阶段失效。"%s.rules.insight_turns,17)
+	ui.center(640,370,"记录当前全图情报，最多保留 %d 次有效行动，切换阶段失效。"%mini(s.rules.insight_turns,s.hunt.left),17)
 	ui.center(640,404,"发动不耗行动。按 V 隐藏或重看，点击快照标记查看参考路线。",16,ui.MUTED)
 	if not assigned(s):
 		ui.center(640,448,"参猎怪暂未分配职责，建议稍后再看。",17,ui.GOLD,true)
@@ -130,13 +130,14 @@ func panel(ui,s):
 			if path.size()>1: info = "参考路线 %d 格"%(path.size()-1)
 			detail = "目标 %s · %s"%[m.goal,info]
 		ui.label(961,624,detail,14,ui.WHITE)
-		ui.label(961,647,"怪物可能改道，红色预警为实时",14,ui.MUTED)
+		var count = v.goals.get(m.goal,0) if m.role==2 else 0
+		ui.label(961,647,("%d 只围堵同一点 · 可能改道"%count) if count>1 else "怪物可能改道，红色预警为实时",14,ui.MUTED)
 	var n = s.growth.pending.size()
 	ui.button("reward",961,664,263,40,"U   领取强化 × %d"%n,"green",n==0)
 
 func symbol(ui,p,role,r):
 	var c = Color(COLORS[role])
-	ui.draw_circle(p,r+1.6,Color(ui.INK))
+	ui.draw_circle(p,r+1.2,Color(ui.INK))
 	if role==1:
 		ui.draw_colored_polygon([p+Vector2(0,-r),p+Vector2(r,r*0.8),p+Vector2(-r,r*0.8)],c)
 	elif role==2:
@@ -149,19 +150,22 @@ func draw(ui,s):
 	var v = s.insight
 	var tile = 30*ui.cam.scale
 	var small = tile<19
-	var r = clampf(tile*0.28,2,9)
+	var r = clampf(tile*0.25,3.8 if tile>=8 else 2.7,9)
 	var box = ui.cam.FRAME.grow(18)
-	var alarms = {}
-	for f in s.foes:
-		for p in f.locked: alarms[p] = true
 	if selected!=null and path.size()>1:
 		var tint = Color(COLORS[v.marks[selected].role])
 		for i in range(1,path.size()):
 			var a = ui.cell(path[i-1])
 			var b = ui.cell(path[i])
+			if i==path.size()-1: b = b.lerp(a,0.38)
 			if not box.has_point(a) and not box.has_point(b): continue
 			ui.draw_line(a,b,Color(ui.INK),4 if small else 6)
-			ui.draw_line(a.lerp(b,0.12),a.lerp(b,0.88),tint,2 if small else 3)
+			ui.draw_line(a.lerp(b,0.09),a.lerp(b,0.91),tint,2 if small else 3)
+			if not small and i!=path.size()-1:
+				var mid = a.lerp(b,0.55)
+				var d = (b-a).normalized()
+				var side = d.orthogonal()
+				ui.draw_colored_polygon([mid+d*5,mid-d*3+side*4,mid-d*3-side*4],Color.WHITE)
 	for pos in v.goals:
 		var pt = ui.cell(pos)
 		if not box.has_point(pt): continue
@@ -179,12 +183,26 @@ func draw(ui,s):
 			ui.draw_circle(pt,tile*0.46,Color.WHITE,false,2,true)
 			if m.goal!=null:
 				ui.draw_circle(ui.cell(m.goal),tile*0.42,Color(COLORS[m.role]),false,2,true)
-		var shift = Vector2(-1,1)*tile*0.23 if not small else Vector2.ZERO
+		var shift = Vector2(-1,1)*tile*(0.19 if not small else 0.12)
 		symbol(ui,pt+shift,m.role,r)
-	# Locked cells always win over the historical layer, including on the mini map.
+	# On the overview a badge can cover the entire sprite. Keep a live location dot.
+	if small:
+		for f in s.foes:
+			if not v.marks.has(f.pos): continue
+			var pt = ui.cell(f.pos)+Vector2(1,-1)*tile*0.29
+			ui.draw_circle(pt,2,Color(ui.INK))
+			ui.draw_circle(pt,1.4,Color(ui.VIOLET if f.wild else ui.RED))
+
+func warnings(ui,s):
+	# After landmark labels, including on the mini map.
+	var tile = 30*ui.cam.scale
+	var small = tile<19
+	var alarms = {}
+	for f in s.foes:
+		for p in f.locked: alarms[p] = true
 	for p in alarms:
 		var pt = ui.cell(p)
-		if not box.has_point(pt): continue
+		if not ui.cam.FRAME.has_point(pt): continue
 		var danger = Rect2(pt-Vector2.ONE*tile*0.43,Vector2.ONE*tile*0.86)
 		ui.draw_rect(danger,Color("ff154947"))
 		ui.draw_rect(danger,Color("ff3457"),false,2 if small else 3)

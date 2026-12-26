@@ -6,6 +6,7 @@ var run = Run.new()
 
 func rules():
 	var r = Run.Settings.defaults()
+	r.time_v2 = false # v0.6.5.1 B/N contract
 	r.merge({"hunt_max":1,"spawn_enabled":false,"movement":false,"attacks":false,
 		"gather_time":2,"pack_time":2,"rage_time":2,"first_xp":1,"xp_step":0,
 		"hunt_rest":1,"hunt_cool":1,"base_gold":3,"base_xp":5},true)

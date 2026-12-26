@@ -9,6 +9,11 @@ func _init():
 		profile.rules = A.Profiles.base_rules(run.state)
 		profile.rules.staged = true
 		profile.rules.dual = true
+		profile.rules.time_v2 = true
+		profile.rules.weapon_version = true
+		profile.rules.weapons_enabled = true
+		profile.rules.anchor_enabled = true
+		profile.rules.insight_enabled = true
 		profile.caps = {"spawn_cap":run.state.rules.spawn_cap,"wild_cap":run.state.rules.wild_cap}
 		A.configure(run,profile)
 		var s = run.state

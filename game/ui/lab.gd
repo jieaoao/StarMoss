@@ -64,6 +64,10 @@ func panel_ui(ui,s):
 	var tabs = ["玩家","怪物","行为","显示","能量","狂猎","刷新","奖励","快测","地图","存档","交战","战术","测试场景"]
 	for i in tabs.size():
 		ui.button("tab"+str(i),177+i*64,130,91 if i==13 else 60,46,tabs[i],"on" if tab==i else "normal",ui.scenes.active and (i in [8,9,10,11] or (ui.scenes.anchor.mode!=2 and i not in [3,13])))
+	if tab==14 and not s.rules.weapon_version: tab = 0
+	if tab==14:
+		ui.armory.debug(ui,s)
+		return
 	if tab==13:
 		ui.scenes.panel(ui,s)
 		return
@@ -83,6 +87,9 @@ func panel_ui(ui,s):
 		quick_panel(ui,s)
 	elif tab not in [2,3]:
 		var attrs = [PLAYER,ENEMY,{}, {},ENERGY,HUNT,SPAWN,BONUS][tab].duplicate()
+		if tab==0 and s.rules.time_v2:
+			attrs.erase("capacity")
+			attrs.normal_depth = "普通回溯上限"
 		if tab==6:
 			attrs.merge(WILD)
 		var i = 0
@@ -102,12 +109,13 @@ func panel_ui(ui,s):
 			ui.button("invincible",654,374,392,44,"玩家无敌    "+("开" if s.invincible else "关"),"on" if s.invincible else "normal")
 			ui.label(654,454,"等级 %d     待领 %d     金币 %d" % [s.growth.level,s.growth.pending.size(),s.gold],18,ui.GOLD)
 			ui.label(654,498,"最小距离只改盲区，最大距离保持不变。",16,ui.MUTED)
+			if s.rules.weapon_version: ui.button("tab14",654,515,392,43,"武器 · 获取 / 数值 / 供给 / 统计","green")
 		if tab==5:
 			toggle(ui,s,"hunt_enabled","狂猎系统",654,400,392)
 			toggle(ui,s,"hunt_charge","攻击需充能",654,451,190)
 			toggle(ui,s,"hunt_vision","隔墙感知",856,451,190)
 			toggle(ui,s,"hunt_limit","限制参与范围",654,502,392)
-			ui.button("huntpage0",190,558,856,37,"v0.6.5.1    分阶段参数 · 锚点 · 双职责 · 刺激 · 清历史开关 · 现场统计","green")
+			ui.button("huntpage0",190,558,856,37,"分阶段参数 · 深度回溯 · 洞察 · 重试 · 清历史开关 · 现场统计" if s.rules.time_v2 else "旧版分阶段参数 · 锚点 · 快照洞察 · 清历史开关 · 现场统计","green")
 		elif tab==6:
 			toggle(ui,s,"spawn_enabled","无限刷新",654,400,392)
 			ui.label(190,493,spawn_info(ui,s),18,ui.TEAL,true)
@@ -152,7 +160,7 @@ func panel_ui(ui,s):
 
 func edit(run,id,fast):
 	if id.begins_with("huntpage"):
-		hunt_panel.page = -1 if id.ends_with("9") else int(id.right(1))
+		hunt_panel.page = -1 if id=="huntpage_back" else int(id.right(1))
 		return ""
 	if id.begins_with("brain"):
 		brain.page = int(id.right(1))
@@ -168,7 +176,8 @@ func edit(run,id,fast):
 	var ok
 	if id.ends_with("+") or id.ends_with("-"):
 		var k = id.left(-1)
-		var delta = (10 if fast else (2 if k in ["width","enemy_width"] else 1))*(1 if id.ends_with("+") else -1)
+		var delta = (10 if fast else (2 if k in ["width","enemy_width","axe_width"] else 1))*(1 if id.ends_with("+") else -1)
+		if k=="deep_hold_ms": delta *= 25
 		if k=="near":
 			var r = run.state.rules
 			var new_near = clampi(r.blind+delta,0,mini(29,r.blind+r.length-1))

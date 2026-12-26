@@ -70,7 +70,7 @@ func _init():
 	test_combat()
 	test_energy()
 	test_debug()
-	setup("P..",{"capacity":5,"clear_gather":false})
+	setup("P..",{"normal_depth":5,"hunt_depth":5,"clear_gather":false})
 	for i in 100:
 		run.act(R if i%2==0 else L)
 	check(run.history.frames.size() == 5,"bounded")
@@ -82,7 +82,7 @@ func _init():
 	run.reset()
 	run.act(U)
 	run.act(U)
-	check(run.debug_edit("capacity",-5) and run.history.frames.is_empty() and run.state.rules.capacity==0,"capacity edit")
+	check(run.debug_edit("normal_depth",-1) and run.history.frames.is_empty() and run.state.rules.normal_depth==0,"capacity edit")
 	run.act(D)
 	check(not run.rewind(),"no stored frame after edit")
 	run.debug_edit("invincible")
@@ -115,7 +115,7 @@ func test_growth():
 	run.reset()
 	var initial = run.state.duplicate(true)
 	check(initial.beans.values().count("h")==12 and initial.beans.values().count("o")>100 and initial.beans.values().count("v")==10,"shipped beans")
-	setup("Pov.")
+	setup("Pov.",{"normal_depth":2})
 	run.act(R)
 	var first = run.state.duplicate(true)
 	check(first.growth.xp==1 and not first.beans.has(first.player.pos),"bean grants once")
@@ -288,7 +288,7 @@ func test_ai():
 	check(f.mode=="memory","lost sight")
 	run.act(R)
 	check(f.mode=="chase","reacquired")
-	setup("P....E",{"power":1})
+	setup("P....E",{"power":1,"normal_depth":2})
 	f = run.state.foes[0]
 	run.act(R)
 	check(f.wait==2 and f.charge==1,"first tick")
@@ -378,7 +378,7 @@ func test_combat():
 	run.act(L)
 	check(run.state.player.hp==84 and run.state.coins[2*R]==1,"enemy collision drop")
 	test_contact_priority()
-	setup("P..E",{"enemy_health":10,"kill_xp":0})
+	setup("P..E",{"enemy_health":10,"kill_xp":0,"normal_depth":4})
 	run.state.beans[3*R] = "o"
 	run.state.coins[3*R] = 2
 	var start = run.state.duplicate(true)
@@ -401,6 +401,7 @@ func test_debug():
 	for k in run.Settings.LIMITS:
 		var n = run.state.rules[k]
 		var delta = 1 if k in ["spawn_min","wild_min","front_min"] else 2
+		if n+delta>run.Settings.LIMITS[k][1]: delta = -delta
 		check(run.debug_edit(k,delta) and run.state.rules[k]==n+delta,"edit "+k)
 	run.debug_edit("invincible")
 	var path = "user://test_only_04.cfg"
@@ -481,7 +482,7 @@ func test_energy():
 	for shot in 3:
 		check(run.attack(L),"full energy shot")
 	check(not run.attack(L) and run.state.turn==8,"fourth shot denied")
-	setup("PE",{"movement":false,"charge_time":2,"initial_energy":20})
+	setup("PE",{"movement":false,"charge_time":2,"initial_energy":20,"normal_depth":2})
 	s = run.state
 	check(run.attack(R) and s.player.hp==100 and s.foes[0].hp==20 and s.player.energy==10,"adjacent shot no automatic collision")
 	var before = s.duplicate(true)
@@ -557,7 +558,8 @@ func test_energy():
 		var history_size = run.history.frames.size()
 		if run.act(dir,kind):
 			var result = run.state.duplicate(true)
-			check(result.turn==prior.turn+1 and run.history.frames.size()==mini(history_size+1,5),"single tick "+kind)
+			var cap = result.rules.hunt_depth if result.hunt.phase=="active" else result.rules.normal_depth
+			check(result.turn==prior.turn+1 and run.history.frames.size()==mini(history_size+1,cap),"single tick "+kind)
 			check(run.rewind() and run.state==prior and run.act(dir,kind) and run.state==result,"mixed replay "+kind)
 		else:
 			check(run.state==prior and run.history.frames.size()==history_size,"no change "+kind)

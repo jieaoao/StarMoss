@@ -17,6 +17,7 @@ const Edges = preload("res://core/edges.gd")
 const Clock = preload("res://core/clock.gd")
 const History = preload("res://core/history.gd")
 const Anchor = preload("res://core/anchor.gd")
+const Deep = preload("res://core/deep.gd")
 const Insight = preload("res://core/insight.gd")
 const Damage = preload("res://core/damage.gd")
 const Pursuit = preload("res://core/pursuit.gd")
@@ -31,6 +32,7 @@ var paths
 var state: Dictionary
 var history = History.new()
 var clock = Clock.new()
+const Arms = preload("res://core/arms.gd")
 var weapon = Forward.new()
 var events = []
 
@@ -47,17 +49,20 @@ func reset(rules = null):
 	start(rows, rules, Edges.load_board(["res://ruins.walls.txt"],rows[0].length(),rows.size()))
 
 func start(rows, rules, edges = []):
+	history.audit = Arms.counters()
 	history.clear()
 	events.clear()
 	state = {
 		"rules":rules.duplicate(true), "turn":0, "rng":rules.seed, "map":[], "edges":edges,
 		"hunt":Hunt.create(), "anchor":{}, "spawn_left":0, "complete":false,
 		"insight":{}, "insight_spent":{},
+		"deep":{}, "focus":mini(rules.deep_initial,rules.deep_max),
+		"discarded":{"turns":0,"damage":0,"kills":0,"retries":0},
 		"peaks":{"normal":Pursuit.Group.counters(),"hunt":Pursuit.Group.counters()},
 		"stats":{"pursuing":0,"charging":0,"warning":0,"surrounded":0,"ram_taken":0,"strike_taken":0,"moves":0,"shots":0,"misses":0,"waits":0,"damage":0,"blue":0,"rare":0,"combat":0,"healed":0,"earned":0},
 		"board":{},"cap_overrides":{},"past":{"started":0,"completed":0,"total":0},"baseline":{},"records":[],
 		"cleared":0,"stages_done":0,"defeated":false,"debugged":false,"contacts":{},
-		"growth":Growth.create(rules), "beans":{}, "gold":0, "coins":{},
+		"growth":Growth.create(rules), "beans":{}, "gold":0, "coins":{}, "arms":Arms.empty(),
 		"foes":[], "kills":0, "next_id":1, "invincible":false, "ended":false,
 		"player":{"id":0, "pos":Vector2i.ZERO, "hp":rules.health, "dir":Vector2i.UP, "move_dir":Vector2i.UP, "attack_dir":Vector2i.ZERO,
 			"energy":mini(rules.initial_energy,rules.max_energy)},
@@ -83,6 +88,9 @@ func spawn(pos,test=false,dynamic=false):
 	Hunt.enlist(state,f)
 	state.foes.append(f)
 	state.next_id += 1
+	if dynamic:
+		Arms.reinforce(state,f)
+		if state.rules.weapon_version: history.mark(events,{"type":"spawn","pos":pos,"id":f.id})
 
 func walkable(p: Vector2i) -> bool:
 	return p.y >= 0 and p.y < state.map.size() and p.x >= 0 and p.x < state.map[p.y].length()
@@ -98,7 +106,7 @@ func foe_at(pos):
 	return null
 
 func can_fire():
-	return state.rules.infinite_energy or state.player.energy>=state.rules.attack_cost
+	return state.rules.infinite_energy or state.player.energy>=Arms.cost(state)
 
 func can_act(dir: Vector2i,kind="move") -> bool:
 	if state.ended or state.player.hp<=0:
@@ -109,8 +117,8 @@ func can_act(dir: Vector2i,kind="move") -> bool:
 		"move": return dir in DIRS and can_cross(state.player.pos,state.player.pos+dir)
 	return false
 
-func act(dir: Vector2i,kind="move") -> bool:
-	return clock.submit(self,kind,dir)
+func act(dir: Vector2i,kind="move",confirmed=false) -> bool:
+	return clock.submit(self,kind,dir,confirmed)
 
 func attack(dir: Vector2i) -> bool:
 	return act(dir,"attack")
@@ -139,16 +147,21 @@ func resolve(dir: Vector2i,kind):
 			if hero.hp>0 and not foe_at(dest):
 				state.stats.moves += 1
 				hero.pos = dest
+				if state.rules.weapon_version: history.mark(events,{"type":"walk","from":origin,"to":dest})
 				hero.dir = dir
 				hero.move_dir = dir
 				hero.energy = mini(state.rules.max_energy,hero.energy+state.rules.move_gain)
 				Growth.collect(state,events)
+				if Arms.here(state):
+					var w = Arms.here(state)[0]
+					var got = Arms.take(state,0,true)
+					events.append({"type":"pickup" if got else "full","item":Arms.title(w),"pos":hero.pos,"uid":w.id})
 		"attack":
 			hero.dir = dir
 			hero.attack_dir = dir
 			state.stats.shots += 1
 			if not state.rules.infinite_energy:
-				hero.energy -= state.rules.attack_cost
+				hero.energy -= Arms.cost(state)
 			weapon.fire(self,dir)
 		"wait":
 			state.stats.waits += 1
@@ -159,7 +172,10 @@ func resolve(dir: Vector2i,kind):
 	if state.hunt.phase=="active":
 		for e in events:
 			if e.type=="collision" and contacted>0 and e.get("wild",false): state.contacts[contacted] = true
+	if state.rules.weapon_version: history.mark(events,{"type":"enemy_start"})
 	Pursuit.advance(self,contacted,origin)
+	if state.rules.weapon_version: history.mark(events,{"type":"enemy_end"})
+	Arms.tick(state)
 	Pursuit.Group.record(self)
 	Growth.settle(state,events)
 	Hunt.expand(state)
@@ -191,6 +207,7 @@ func check_goal():
 		events.append({"type":"complete"})
 
 func claim(index: int) -> bool:
+	if state.deep: return false
 	if not Growth.apply_choice(state,index):
 		return false
 	Anchor.commit(self)
@@ -223,7 +240,7 @@ func summarize(kind,dir,energy_delta,moved):
 				received += event.loss
 			else:
 				dealt += event.loss
-				hits += 1
+				if event.source!="impact": hits += 1
 	state.stats.ram_taken += ram_received
 	state.stats.strike_taken += received
 	var parts = []
@@ -231,7 +248,10 @@ func summarize(kind,dir,energy_delta,moved):
 	if kind=="attack":
 		if not hits:
 			state.stats.misses += 1
-		parts.append("向%s攻击  耗能%d" % [facing,-energy_delta])
+		var refund = 0
+		for e in events:
+			if e.type=="axe_gain": refund = e.amount
+		parts.append("向%s攻击  耗能%d" % [facing,refund-energy_delta]+(" 回%d"%refund if refund else ""))
 		parts.append("命中%d只  伤害%d" % [hits,dealt] if hits else "空挥")
 	elif kind=="wait":
 		parts.append("原地等待")
@@ -264,6 +284,9 @@ func rewind() -> bool:
 		return false
 	var previous = state
 	state = history.take()
+	Deep.discard(state,previous)
+	Arms.reversal(state,previous,history.audit)
+	history.trim(state)
 	Insight.rollback(state,previous)
 	events.clear()
 	return true
@@ -272,6 +295,7 @@ func finish():
 	if state.player.hp == 0:
 		state.anchor = {}
 		state.insight = {}
+		state.deep = {}
 		state.ended = true
 		history.clear()
 		events.clear()
@@ -292,12 +316,22 @@ func forecast():
 	return result
 
 func debug_edit(key, delta = 0) -> bool:
+	if state.deep: return false
 	var previous_round = state.hunt.started
 	if state.ended or state.player.hp<=0:
 		return false
 	if peaceful() and key in ["spawn","begin","meter","boost","prepare","batch"]: return false
 	var r = state.rules
 	match key:
+		"give_weapon":
+			if not Arms.enabled(state) or delta<0 or delta>=12: return false
+			var w = Arms.make(state,1+floori(delta/4.0),delta%4)
+			Arms.scatter(state,state.player.pos,w)
+			if state.arms.slots.has({}): Arms.take(state,Arms.here(state).size()-1)
+		"focus":
+			var n = clampi(state.focus+delta,0,r.deep_max)
+			if n==state.focus: return false
+			state.focus = n
 		"zero","boost","meter","prepare","begin","stop","skip_rest","skip_cool":
 			if not Hunt.debug_action(self,key,delta):
 				return false
@@ -370,6 +404,10 @@ func debug_edit(key, delta = 0) -> bool:
 				return false
 			if key in ["spawn_cap","wild_cap"]: state.cap_overrides[key] = r[key]
 			Hunt.changed(self,key)
+			if key=="weapons_enabled":
+				state.arms.hand = 0
+				Arms.supply(state)
+			if key=="deep_max": state.focus = mini(state.focus,r.deep_max)
 			state.player.hp = mini(state.player.hp,r.health)
 			state.player.energy = mini(state.player.energy,r.max_energy)
 			r.initial_energy = mini(r.initial_energy,r.max_energy)

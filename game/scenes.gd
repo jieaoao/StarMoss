@@ -4,7 +4,9 @@ const Run = preload("res://core/run.gd")
 const Profiles = preload("res://core/profiles.gd")
 const BUILTIN = "res://scenarios/923.stm"
 const DIR = "user://scenes/"
-const VERSION = "0.6.5.2"
+const VERSION = "0.6.7"
+const CORE_66 = "b179cb35b3c4952e5b4fa1cd4c35d974dab08cfb252d82c327556074b129e858"
+const CORE_652 = "baa2b11987f58983513f2f23f47f6abaa5430f82f4d2637b8a948571c20bd8a3"
 const CORE_651 = "123efb108aec47481888fd7bbce7b4471d4ce8e78961496f8d2475c135472266"
 const CORE_65 = "b98a5cb15070d7e6e22016ff3450e247ceece7909be957df5b291a4aceb5f225"
 const OLD_CORE = "2ef235216e49997663369934f4d446b36257b13b538940f0d329fef4f43711b7"
@@ -66,6 +68,19 @@ static func restore(book,n):
 	for k in STATIC:
 		if not state.has(k): state[k] = book.initial[k]
 	state.insight = {}
+	if not state.has("arms"):
+		state.arms = Run.Arms.empty()
+		for k in Run.Settings.ARMS: state.rules[k] = run.state.rules[k]
+		state.rules.weapon_version = false
+		state.rules.weapons_enabled = false
+		if state.get("anchor"): state.anchor.arms = Run.Arms.empty()
+	if not state.rules.has("time_v2"):
+		for k in Run.Settings.TIME: state.rules[k] = run.state.rules[k]
+		state.rules.time_v2 = false
+		state.focus = run.state.focus
+		state.discarded = run.state.discarded.duplicate()
+	# Scene nodes never contain the history needed to rewind a live trial.
+	state.deep = {}
 	if not state.has("insight_spent"): state.insight_spent = {}
 	if not state.rules.has("insight_enabled"):
 		state.rules.insight_enabled = false
@@ -79,7 +94,7 @@ static func restore(book,n):
 	if not state.has("anchor") or not state.anchor is Dictionary or state.anchor.get("turn",-1)!=n:
 		state.anchor = {}
 	if not state.rules.has("staged"):
-		if book.core!=OLD_CORE and book.version not in ["0.6.5","0.6.5.1",VERSION]: return null
+		if book.core!=OLD_CORE and book.version not in ["0.6.5","0.6.5.1","0.6.5.2","0.6.6",VERSION]: return null
 		for k in Run.Settings.NEW: state.rules[k] = run.state.rules[k]
 		state.rules.staged = false
 		state.rules.dual = false
@@ -130,7 +145,12 @@ static func configure(run,p):
 		r[key] = clampi(p.caps.get(key,roundi(base*ratio)),1,b.w*b.h-1-b.nodes.size()-b.exits.size())
 	s.cap_overrides = p.caps.duplicate()
 	var old = s.rules
+	if old.time_v2!=r.time_v2:
+		s.anchor = {}
+		s.focus = mini(r.deep_initial,r.deep_max)
+	s.focus = mini(s.focus,r.deep_max)
 	s.rules = r
+	Run.Arms.supply(s)
 	s.invincible = p.invincible
 	for key in s.growth.taken:
 		r[key] = run.Settings.bounded(key,r[key]+s.growth.taken[key]*r["bonus_"+key])

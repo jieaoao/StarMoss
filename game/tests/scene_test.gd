@@ -21,6 +21,10 @@ func press(code,echo=false):
 	event.echo = echo
 	event.pressed = true
 	root.push_input(event,true)
+	if code==KEY_Z and not echo:
+		var release = event.duplicate()
+		release.pressed = false
+		root.push_input(release,true)
 
 func click(pos):
 	var event = InputEventMouseButton.new()
@@ -59,6 +63,8 @@ func test():
 	game.fixed_test = true
 	sandbox_profiles()
 	root.add_child(game)
+	# Original multi-step keyboard and debug E recording.
+	assert(game.profiles.apply(game,game.profiles.bank.read(game.profiles.bank.V652,true).data,true))
 	await capture("v060_fixed_start")
 	var run = game.run
 	var original = run.state.duplicate(true)
@@ -128,7 +134,7 @@ func test():
 	await tap("tab10")
 	game.profiles.field.text = "能量对照"
 	await tap("slot_write")
-	await read_slot(0)
+	await read_slot(game.profiles.bank.V652)
 	check(run.state==original,"restore defaults")
 	await read_slot(4)
 	check(run.state.rules.power==11 and run.state.rules.charge_time==3 and run.state.gold==0,"load combat only")
@@ -159,11 +165,12 @@ func test():
 	press(KEY_ENTER)
 	check(run.legacy and run.state.rules.power==11 and not run.state.rules.movement and run.state.rules.infinite_energy,"restart keeps tuned rules")
 	press(KEY_F2)
-	await read_slot(0)
+	await read_slot(game.profiles.bank.V652)
 	await tap("tab0")
 	press(KEY_ESCAPE)
 	check(original==run.state,"explicit default")
 	run.start(["PE"],run.state.rules)
+	run.state.debugged = original.debugged # retain the archived preset's debug flag in this fixture
 	run.state.player.hp = 1
 	press(KEY_D)
 	await capture("v060_fixed_death")

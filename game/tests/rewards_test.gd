@@ -4,19 +4,27 @@ const Run = preload("res://core/run.gd")
 var run = Run.new()
 
 func _init():
+	for modern in [false,true]:
+		run = Run.new()
+		settlement(modern)
+	print("rewards PASS (legacy and current)")
+	quit()
+
+func settlement(modern):
 	var r = run.Settings.defaults()
+	r.time_v2 = modern
 	r.merge({"spawn_enabled":false,"movement":false,"hunt_max":2,"gather_time":2,"pack_time":2,"rage_time":2,"hunt_rest":1,"hunt_cool":2,"first_xp":2,"xp_step":0},true)
 	run.start(["P"],r)
 	var s = run.state
 	for i in 8:
 		assert(run.wait_turn())
-		assert(s.rules.capacity==5)
+		assert(run.Deep.limit(s)==((3 if s.hunt.phase=="active" else 1) if modern else 5))
 		if i%2: assert(not run.rewind())
 		else: assert(run.history.frames.size()==1)
 	assert(s.gold==3 and s.stats.earned==3 and s.growth.pending.size()==3)
 	assert(s.hunt.completed==1 and s.hunt.metrics[2].xp==6)
 	for i in 3: run.wait_turn()
-	assert(s.hunt.phase=="normal" and s.hunt.value==1 and run.history.frames.size()==3)
+	assert(s.hunt.phase=="normal" and s.hunt.value==1 and run.history.frames.size()==(1 if modern else 3))
 	assert(run.claim(0) and not run.rewind())
 	for key in ["clear_gather","clear_pack","clear_rage","clear_reward"]:
 		run.start(["P"],r)
@@ -59,5 +67,3 @@ func _init():
 	run.act(Vector2i.RIGHT)
 	assert(s.player.hp==0 and s.gold==0 and s.hunt.completed==0 and s.growth.pending.is_empty())
 	assert(run.rewind())
-	print("rewards PASS")
-	quit()

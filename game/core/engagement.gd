@@ -69,6 +69,7 @@ static func allocate(run,struck,contacted):
 	var seen = {}
 	var locks = 0
 	for f in s.foes:
+		if s.arms.stop.has(f.id): continue
 		var was_waiting = f.waiting
 		f.waiting = false
 		if f.wild: continue

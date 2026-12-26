@@ -168,7 +168,7 @@ static func allocate(run,struck,contacted):
 	var locks = 0
 	var sides = {}
 	for f in s.foes:
-		if f.wild: continue
+		if f.wild or s.arms.stop.has(f.id): continue
 		if f.warning:
 			f.guard = maxi(0,f.guard-1)
 			f.last = f.known

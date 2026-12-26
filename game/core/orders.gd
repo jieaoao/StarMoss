@@ -130,6 +130,7 @@ static func hunters(run,struck,contacted,origin):
 	var seats = []
 	var free = param(s,"seats")
 	for f in s.foes:
+		if s.arms.stop.has(f.id): continue
 		if f.warning: free -= 1
 		if not f.wild: continue
 		f.yielded = maxi(0,f.yielded-1)
@@ -157,7 +158,7 @@ static func hunters(run,struck,contacted,origin):
 			seats.append({"foe":f,"rank":[Nav.distance(f.pos,p)-int(f.queue_age/float(s.rules.wait_bonus)),f.id]})
 	# Normal locks also count. An unavailable seat never erases an existing warning.
 	for f in s.foes:
-		if f.wild or f.warning: continue
+		if f.wild or f.warning or s.arms.stop.has(f.id): continue
 		if f.slot or (not s.rules.tactics and not f.waiting and Nav.visible(run,f,p)):
 			if free>0:
 				f.slot = true

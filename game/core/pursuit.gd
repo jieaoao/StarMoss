@@ -32,7 +32,7 @@ static func attack_area(run,f,d):
 	return Forward.rays(run,f.pos,d,r.enemy_min,r.enemy_max,r.enemy_width)
 
 static func route(run,f):
-	if f.retreat or f.mode=="watch" or f.warning: return []
+	if f.retreat or f.mode=="watch" or f.warning or run.state.arms.stop.has(f.id): return []
 	if f.role and (run.state.rules.dual if f.wild else run.state.rules.tactics):
 		return Nav.path(run,f,f.target)
 	if f.waiting and f.mode!="search": return Group.spacing(run,f)
@@ -156,6 +156,9 @@ static func advance(run,contacted,origin):
 	var permits = {}
 	var order = s.foes.duplicate()
 	var ctx = {"spent":{},"reserved":{},"contacted":contacted}
+	for id in s.arms.stop: ctx.spent[id] = true
+	for e in run.events:
+		if e.type=="push": ctx.spent[e.id] = true
 	if s.rules.tactics:
 		var normal = Tactics.allocate(run,struck,contacted)
 		var i = 0
@@ -170,6 +173,7 @@ static func advance(run,contacted,origin):
 	for f in order:
 		if s.player.hp<=0:
 			break
+		if s.arms.stop.has(f.id): continue
 		var bumped = contacted==f.id
 		var prior_events = run.events.size()
 		var seen = false
@@ -198,7 +202,7 @@ static func advance(run,contacted,origin):
 		else:
 			# Only a foe already next to a stationary player may ram. A due
 			# collision takes priority over starting a new warning, not an old lock.
-			var ram_ready = (not bumped and s.rules.movement and f.wait<=1
+			var ram_ready = (not bumped and not ctx.spent.has(f.id) and s.rules.movement and f.wait<=1
 				and origin==s.player.pos and run.can_cross(f.pos,origin))
 			var deny = not f.wild and s.rules.staged and s.hunt.phase=="active" and not s.rules.tactics and not f.slot
 			if deny or not prepare(run,f,seen,ram_ready and s.rules.collision):

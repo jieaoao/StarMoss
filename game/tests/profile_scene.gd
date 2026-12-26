@@ -13,7 +13,7 @@ func test():
 	await tap("power+")
 	await tap("health+")
 	await tap("invincible")
-	await tap("capacity+")
+	await tap("normal_depth+")
 	await tap("tab6")
 	await tap("spawn_cap+")
 	await tap("wild_cap+")
@@ -38,7 +38,7 @@ func test():
 	var s = run.state
 	check(s.board.w==30 and s.board.h==45 and s.board.seed==612 and s.board.config.walls==30,"draft on R")
 	check(s.invincible and s.rules.infinite_energy and s.rules.spawn_cap==108 and s.rules.wild_cap==161,"overrides survive generation")
-	check(s.rules.power==11 and s.rules.capacity==6 and s.rules.health==101 and s.player.energy==11 and s.turn==0,"new game")
+	check(s.rules.power==11 and s.rules.normal_depth==2 and s.rules.health==101 and s.player.energy==11 and s.turn==0,"new game")
 	var edges = s.edges
 	s.growth.pending.append(["power","length","health"])
 	check(run.claim(0) and s.rules.power==13,"reward")

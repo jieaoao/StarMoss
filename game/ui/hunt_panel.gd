@@ -1,7 +1,7 @@
 extends RefCounted
 
 const Orders = preload("res://core/orders.gd")
-const TABS = ["规则","普通协作","刺激","搜捕","围猎","暴走","结算","现场","锚点"]
+const TABS = ["规则","普通协作","刺激","搜捕","围猎","暴走","结算","现场","锚点","洞察"]
 const SWITCHES = {"staged":"三阶段节奏","dual":"双职责战术","stimulus":"连续击杀刺激","reinforce":"动态增援选点","fatigue":"参猎者疲劳","clear_gather":"搜捕清历史","clear_pack":"围猎清历史","clear_rage":"暴走清历史","clear_reward":"发奖清历史"}
 const LOCAL = {"local_count":"普通围堵上限","local_ratio":"普通围堵 %","local_cycle":"普通决策间隔","predict":"狂猎预测距离","intercept":"拦截距离上限","junction":"同一路口上限","plan_radius":"局部绕路范围","wait_bonus":"等待几步抵一格"}
 const BURST = {"alert_pct":"预警比例 %","notice":"提前提醒步数","burst_window":"统计窗口","burst_need":"每档击杀数","burst_gain":"每档刺激值","burst_cap":"单次上限","burst_cd":"刺激冷却","cool_pct":"冷却积累 %","slow":"疲劳间隔倍数"}
@@ -13,7 +13,8 @@ var page = -1
 func draw(ui,s):
 	var h = s.hunt
 	for i in TABS.size():
-		ui.button("huntpage"+str(i),186+i*101,190,95,38,TABS[i],"on" if page==i else "normal")
+		var name = ["深度回溯","重试洞察"][i-8] if s.rules.time_v2 and i>=8 else TABS[i]
+		ui.button("huntpage"+str(i),186+i*91,190,86,38,name,"on" if page==i else "normal")
 	var i = 0
 	if page==0:
 		for k in SWITCHES:
@@ -21,6 +22,20 @@ func draw(ui,s):
 			i += 1
 		ui.label(190,459,"双职责关闭时沿用旧站位。普通怪感知与通知还需开启「战术」页的战术系统。",16,ui.MUTED)
 		ui.label(190,494,"关闭三阶段节奏使用旧准备制。完整复现请选择历史复现或只读旧版默认。",16,ui.MUTED)
+	elif s.rules.time_v2 and page>=8:
+		timeline(ui,s)
+	elif page==9:
+		ui.lab.toggle(ui,s,"insight_enabled","战术洞察",188,252,260)
+		ui.label(495,279,"快照持续行动数",17)
+		ui.button("insight_turns-",730,252,60,40,"−")
+		ui.center(838,279,str(s.rules.insight_turns),18,ui.TEAL,true)
+		ui.button("insight_turns+",886,252,60,40,"＋")
+		ui.label(190,342,"第 %d 轮 · 洞察记录"%h.started if h.started else "本区尚未进入狂猎",18,ui.GOLD,true)
+		for j in 3:
+			var spent = ui.run.Insight.used(s,j)
+			ui.label(192+j*301,389,Orders.NAMES[j]+("    已用" if spent else "    未用"),18,ui.MUTED if spent else ui.TEAL,true)
+		ui.label(190,446,"V 发动、隐藏或重看。每阶段一次，普通回溯、返回锚点与切换开关都不返还次数。",16)
+		ui.label(190,485,"步数从下一次采集开始生效。切换阶段或成功回退后快照失效。调试图层不消耗洞察。",16,ui.MUTED)
 	elif page==8:
 		ui.lab.toggle(ui,s,"anchor_enabled","狂猎锚点",188,252,260)
 		for k in ["anchor_xp_pct","anchor_gold_pct"]:
@@ -59,6 +74,31 @@ func draw(ui,s):
 			ui.center(x+320,y+25,str(s.rules[key]),17,ui.TEAL,true)
 			ui.button(key+"+",x+363,y,52,36,"＋")
 			i += 1
-	ui.button("huntpage9",186,545,190,39,"返回狂猎")
+	ui.button("huntpage_back",186,545,190,39,"返回狂猎")
 	var phase = Orders.NAMES[h.stage] if h.phase=="active" and s.rules.staged else ui.run.Hunt.LABELS[h.phase]
 	ui.label(403,571,"%s · 剩 %d 步    临时测试值    Shift ±10    观察路径请到「战术」"%[phase,h.left],16,ui.TEAL)
+
+func timeline(ui,s):
+	var r = s.rules
+	var switches = {"deep_enabled":"深度回溯","trails_enabled":"历史轨迹"} if page==8 else {"anchor_enabled":"整轮重试","insight_enabled":"常驻洞察","danger_enabled":"危险估计"}
+	var nums = {"normal_depth":"普通上限","hunt_depth":"狂猎上限","deep_depth":"推演上限","deep_hold_ms":"长按毫秒","deep_max":"能量上限","deep_initial":"开局能量","deep_cost":"发动消耗","deep_gain":"每步充能","deep_refund":"余量退款 %","focus":"当前能量"} if page==8 else {"anchor_xp_pct":"额外经验扣 %","anchor_gold_pct":"额外金币扣 %","danger_range":"预估行动数"}
+	var i = 0
+	for key in switches:
+		ui.lab.toggle(ui,s,key,switches[key],186+i*304,236,287)
+		i += 1
+	i = 0
+	for k in nums:
+		var x = 192+i%2*455
+		var y = 284+int(i/2.0)*43
+		ui.label(x,y+24,nums[k],16)
+		ui.button(k+"-",x+184,y,55,35,"−")
+		ui.center(x+287,y+24,str(s.focus if k=="focus" else r[k]),17,ui.TEAL,true)
+		ui.button(k+"+",x+335,y,55,35,"＋")
+		i += 1
+	if page==9:
+		var info = "已用" if s.hunt.retry else ("第 %d 步 · 能量 %d"%[s.anchor.turn,s.anchor.focus] if s.anchor else "无")
+		ui.label(192,400,"搜捕起点    "+info+"     ·     仅死亡时可重试，强化选择完整重来。",17,ui.GOLD)
+		ui.label(192,441,"黄色虚框为预计下一步，橙斜纹为潜在危险，红格为锁定攻击。E 仅在调试中切换。",16)
+		ui.label(192,481,"推演强制增强洞察。蓝线为玩家历史，红线为怪物历史。",16,ui.MUTED)
+	var d = s.discarded
+	ui.label(192,524,"本区实走 %d 步   已撤销推演及重试 %d 步 / %d 杀 / 受伤 %d   重试 %d 次    %s"%[s.turn-s.baseline.get("steps",0),d.turns,d.kills,d.damage,d.retries,"推演中只读" if s.deep else "当前能量仅本局"],15,ui.TEAL)

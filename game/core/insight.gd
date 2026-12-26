@@ -11,7 +11,7 @@ static func active(s):
 static func remaining(s):
 	var view = s.insight
 	if view.is_empty() or not active(s) or view.round!=s.hunt.started or view.stage!=s.hunt.stage: return 0
-	return maxi(0,view.until-s.turn)
+	return clampi(view.until-s.turn,0,s.hunt.left)
 
 static func expire(s):
 	if not s.insight.is_empty() and remaining(s)==0: s.insight = {}
@@ -31,6 +31,7 @@ static func blocked(s):
 
 static func capture(run):
 	var s = run.state
+	if s.rules.time_v2: return false
 	if blocked(s)!="" or remaining(s)>0: return false
 	var h = s.hunt
 	var view = {"round":h.started,"stage":h.stage,"turn":s.turn,"until":s.turn+s.rules.insight_turns,

@@ -14,7 +14,8 @@ static func hit(s, target, amount, events, source="attack"):
 			s.hunt.total += 1
 		if s.rules.drop:
 			s.coins[target.pos] = s.coins.get(target.pos,0) + s.rules.drop
-		events.append({"type":"kill", "pos":target.pos})
+		events.append({"type":"kill", "pos":target.pos,"id":target.id})
+		preload("res://core/arms.gd").death(s,target,events)
 
 static func collide(s, foe, events, attacker):
 	if not s.rules.collision:

@@ -50,6 +50,13 @@ func record(s,key):
 func mark_anchor(s,label):
 	if not trail.is_empty(): A.mark(trail,s,label)
 
+func retry_round(s):
+	if trail.is_empty(): return
+	record(s,"undo")
+	# Even choices made on the search entry turn belong to the failed branch.
+	trail.claims.erase(s.turn)
+	mark_anchor(s,"整轮重试")
+
 func fields(visible):
 	title.visible = visible
 	note.visible = visible
@@ -79,7 +86,7 @@ func swap(ui,run):
 
 func load_node(ui,n):
 	if book.is_empty(): return
-	if mode==0 and book.core not in [A.fingerprint(),A.OLD_CORE,A.CORE_65,A.CORE_651]:
+	if mode==0 and book.core not in [A.fingerprint(),A.OLD_CORE,A.CORE_65,A.CORE_651,A.CORE_652,A.CORE_66]:
 		msg="历史核心不同，请使用 v"+book.version
 		return
 	var run = A.restore(book,n)
@@ -93,6 +100,10 @@ func load_node(ui,n):
 		ui.atlas = preload("res://ui/atlas.gd").new()
 	active = true
 	if mode==1: A.configure(run,normal.profile)
+	if mode==2 and not run.state.rules.time_v2:
+		run.state.rules.time_v2 = true
+		run.state.anchor = {}
+		run.state.rules.anchor_enabled = true
 	if mode==2 and book.core in [A.OLD_CORE,A.CORE_65,A.CORE_651]:
 		run.state.rules.insight_enabled = true
 	if mode==2 and book.core==A.OLD_CORE:
@@ -100,6 +111,11 @@ func load_node(ui,n):
 		run.state.rules.staged = true
 		run.state.rules.anchor_enabled = true
 		A.migrate(run)
+	if mode==2 and not run.state.rules.weapon_version:
+		run.state.rules.weapon_version = true
+		run.state.rules.weapons_enabled = true
+		run.state.anchor = {}
+		run.Arms.supply(run.state)
 	anchor = {"state":run.state.duplicate(true),"source":book,"mode":mode}
 	reset(ui)
 

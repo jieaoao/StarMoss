@@ -118,7 +118,7 @@ static func stage_start(run,index):
 	var name = h.phase
 	if h.phase=="active":
 		name = Orders.KEYS[index]
-		if s.rules["clear_"+name]: run.history.clear()
+		if not s.deep and s.rules["clear_"+name]: run.history.clear()
 		h.left = Orders.param(s,"time")
 		for f in s.foes:
 			if f.wild:
@@ -269,6 +269,7 @@ static func finish(run):
 		return
 	h.completed += 1
 	pay(s,false)
+	run.Deep.settled(run)
 	if s.rules.staged:
 		if s.rules.clear_reward: run.history.clear()
 		run.events.append({"type":"hunt_prize","xp":h.bonus_xp,"gold":h.bonus})

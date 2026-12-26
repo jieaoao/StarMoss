@@ -15,6 +15,7 @@ func test():
 	assert(old.save(bank.path(4))==OK)
 	var migrated = bank.read(4).data
 	assert(migrated.rules==run.state.rules and not bank.read(bank.V65).data.rules.anchor_enabled)
+	assert(game.profiles.apply(game,bank.read(bank.V652).data,false))
 	press(KEY_F2)
 	await tap("tab5")
 	await tap("huntpage0")
